@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+.git
+.idea
+.phpunit.cache
+.phpunit.result.cache
+DataSourceAnalysis/
+node_modules/
+public/hot
+storage/logs/*.log
+tests/_output/
+vendor/

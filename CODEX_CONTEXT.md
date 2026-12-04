@@ -23,11 +23,19 @@ The current preferred stack is:
 - **Frontend:** Laravel Blade (not React)
 - **Database:** PostgreSQL
 - **Queue/cache:** Redis
-- **Local development/deployment:** Docker / Docker Compose
+- **Local development:** Docker / Docker Compose
+- **Initial production hosting:** Railway, with GitHub deployments from `main`
 - **Ingestion:** Laravel scheduled jobs and queue workers
 - **Data analysis during discovery:** Python + pandas + pyarrow (exploratory only)
 
 Prefer a modular monolith. Do not introduce a separate Python microservice unless there is a demonstrated need. Python scripts were used to inspect Parquet files and generate discovery reports; the production ingestion pipeline should be implemented in the Laravel application unless a clear technical reason suggests otherwise.
+
+Railway is the selected initial application hosting platform. The initial
+Railway topology uses the web app, PostgreSQL, Redis, queue worker, and
+Laravel scheduler as separate services. The repository's
+`.railway/railway.ts` is the project-level infrastructure definition;
+production commits are deployed from the connected `main` branch. This does
+not finalize the proposed S3 archive design or production retention policy.
 
 ## 3. Assignment constraints and product requirements
 
@@ -382,7 +390,7 @@ Recommended sequence:
 7. Finalize E2a timezone, hourly-to-daily aggregation, and E1a/E2a overlap rules before using E2a in a ranking.
 8. Agree station selection, multiple-station weighting, city aggregation, and city-level coverage calculations.
 9. Implement aggregation and historical query services, with the confirmed 75% period threshold.
-10. Build the date-range UI and show coverage/limitations with every result; add Docker Compose, operational observability, and deployment setup.
+10. Build the date-range UI and show coverage/limitations with every result; add Docker Compose, operational observability, and Railway deployment setup.
 
 ## 14. Instructions for Codex
 

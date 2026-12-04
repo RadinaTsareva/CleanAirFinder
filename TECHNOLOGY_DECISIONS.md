@@ -26,6 +26,23 @@ The decisions are based on the assignment's scope and the data
 investigation completed so far. They are not claims that the selected
 technologies are universally superior.
 
+### Hosting decision update — 4 December 2026
+
+**Decision: Railway is the initial production hosting platform.** The app
+will deploy from the GitHub `main` branch. Railway PostgreSQL and Redis will
+serve as the managed database and queue/cache services; the web app, queue
+worker, and Laravel scheduler run as separate services built from the same
+Dockerfile. `.railway/railway.ts` defines this topology using Railway's current
+Infrastructure as Code interface. The old per-service `railway.json` /
+`railway.toml` configuration path is not used.
+
+This selects the initial app host, not the long-term raw-file archive. AWS S3
+remains a proposal for that separate concern. A Railway project must first be
+linked to the GitHub repository and provisioned; subsequent commits to the
+configured production branch can deploy automatically. A public Railway
+Deploy button requires a Railway template created from the provisioned
+project.
+
 ## 2. Requirements driving the architecture
 
 The assignment requires the application to:
@@ -386,9 +403,9 @@ warehouse in a future architecture, but it is not needed now.
 ### Why AWS S3 rather than committing to the whole AWS platform?
 
 Only S3 is selected in this document as the proposed archive service.
-The application hosting platform is still undecided. We are not
-committing at this stage to EC2, ECS, EKS, RDS, Lambda, or a full
-AWS-native architecture.
+Railway is selected for initial app hosting. We are not committing at this
+stage to a broader AWS compute architecture such as EC2, ECS, EKS, RDS, or
+Lambda.
 
 This keeps the storage decision independent from the future
 compute/deployment decision.
@@ -440,8 +457,9 @@ deployment/setup expectation.
 Official reference: <https://docs.docker.com/compose/>
 
 Docker Compose is the local orchestration choice. It does not imply that
-production must run on Docker Compose; production hosting and
-orchestration remain a separate decision.
+production must run on Docker Compose. Railway is the selected production
+platform; the same Docker image uses Apache for HTTP requests and separate
+long-running worker and scheduler processes.
 
 ## 11. Why not add more infrastructure now?
 
@@ -508,7 +526,7 @@ for missing source coverage.
 
 Do not hard-code these until they are explicitly decided and tested:
 
-1.  Production hosting provider and deployment target.
+1.  Railway production region, plan, custom domain, and GitHub branch protection.
 2.  Whether AWS S3 or another S3-compatible provider will be used in
     production.
 3.  Local object storage choice (MinIO versus filesystem test disk).

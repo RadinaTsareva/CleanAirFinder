@@ -1,0 +1,54 @@
+FROM php:8.4-apache-bookworm AS php-base
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        git \
+        libcurl4-openssl-dev \
+        libpq-dev \
+        libzip-dev \
+        unzip \
+    && docker-php-ext-install -j"$(nproc)" \
+        bcmath \
+        curl \
+        pcntl \
+        pdo_pgsql \
+        zip \
+    && pecl install redis \
+    && docker-php-ext-enable redis \
+    && a2enmod rewrite headers \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /var/www/html
+
+COPY docker/ports.conf /etc/apache2/ports.conf
+COPY docker/000-default.conf /etc/apache2/sites-available/000-default.conf
+COPY docker/railway-entrypoint.sh /usr/local/bin/railway-entrypoint
+RUN chmod +x /usr/local/bin/railway-entrypoint
+
+FROM php-base AS dependencies
+
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+COPY composer.json composer.lock ./
+RUN composer install --no-interaction --prefer-dist --no-progress --no-scripts
+
+COPY . .
+RUN composer dump-autoload --optimize
+
+FROM node:22-bookworm-slim AS assets
+
+WORKDIR /var/www/html
+COPY --from=dependencies /var/www/html /var/www/html
+RUN npm ci --no-audit --no-fund \
+    && npm run build \
+    && rm -rf node_modules
+
+FROM php-base AS app
+
+WORKDIR /var/www/html
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+COPY --from=assets /var/www/html /var/www/html
+
+EXPOSE 8000
+
+ENTRYPOINT ["/usr/local/bin/railway-entrypoint"]
+CMD ["apache2-foreground"]

@@ -80,9 +80,10 @@ The current preferred baseline is:
   -----------------------------------------------------------------------
 
 Treat this as the agreed direction, not permission to introduce
-additional infrastructure. AWS production hosting beyond the proposed S3
-archive has not yet been selected. Local S3-compatible storage (for
-example MinIO) is a proposal, not a confirmed requirement.
+additional infrastructure. Railway is the selected initial production
+hosting platform. AWS S3 remains a proposal for long-term raw-data
+archiving; it is separate from application hosting. Local S3-compatible
+storage (for example MinIO) is a proposal, not a confirmed requirement.
 
 Do not introduce React, a separate Python service, Kafka, Kubernetes,
 Snowflake, Elasticsearch or another database unless a concrete
@@ -660,9 +661,9 @@ result (especially Sofia); - minimum daily completeness and minimum
 period coverage thresholds; - timezone conversion and daylight-saving
 handling; - treatment of missing days and invalid/unverified
 measurements; - exact PostgreSQL raw-data retention/deletion policy; -
-S3 bucket layout, storage class and lifecycle policy; - production
-hosting platform; - whether and how supplementary sources are
-introduced.
+S3 bucket layout, storage class and lifecycle policy; - Railway production
+region, plan, custom domain and branch protection; - whether and how
+supplementary sources are introduced.
 
 When a task depends on one of these decisions, identify the dependency
 and ask for confirmation or implement only a clearly isolated,
