@@ -5,12 +5,13 @@ namespace App\Repositories\Eloquent;
 use App\DTOs\AirQuality\Eea\CityAlias;
 use App\DTOs\AirQuality\Eea\IngestionContext;
 use App\DTOs\AirQuality\Eea\StoredSourceFile;
+use App\DTOs\AirQuality\Eea\SyncResult;
 use App\Repositories\Contracts\EeaIngestionRepository;
 use Illuminate\Support\Facades\DB;
 
 final class EloquentEeaIngestionRepository implements EeaIngestionRepository
 {
-    public function getE1aContext(): ?IngestionContext
+    public function getContext(string $datasetCode): ?IngestionContext
     {
         $source = DB::table('air_quality_sources')->where('code', 'eea')->first();
 
@@ -20,10 +21,24 @@ final class EloquentEeaIngestionRepository implements EeaIngestionRepository
 
         $dataset = DB::table('air_quality_datasets')
             ->where('source_id', $source->id)
-            ->where('code', 'e1a')
+            ->where('code', $datasetCode)
             ->first();
 
         if (! $dataset || ! $dataset->external_dataset_id) {
+            return null;
+        }
+
+        $pollutant = DB::table('dataset_pollutants')
+            ->join('pollutants', 'dataset_pollutants.pollutant_id', '=', 'pollutants.id')
+            ->where('dataset_pollutants.dataset_id', $dataset->id)
+            ->where('dataset_pollutants.request_code', 'PM2.5')
+            ->first([
+                'pollutants.id as pollutant_id',
+                'pollutants.preferred_unit',
+                'dataset_pollutants.external_code',
+            ]);
+
+        if (! $pollutant) {
             return null;
         }
 
@@ -41,7 +56,11 @@ final class EloquentEeaIngestionRepository implements EeaIngestionRepository
         return new IngestionContext(
             (int) $source->id,
             (int) $dataset->id,
+            $dataset->code,
             (int) $dataset->external_dataset_id,
+            (int) $pollutant->pollutant_id,
+            $pollutant->external_code,
+            $pollutant->preferred_unit,
             $cities,
         );
     }
@@ -58,19 +77,22 @@ final class EloquentEeaIngestionRepository implements EeaIngestionRepository
         ]);
     }
 
-    public function finishRun(int $runId, string $status, int $filesSeen, array $details, ?string $errorSummary): void
+    public function finishRun(int $runId, string $status, SyncResult $result): void
     {
         DB::table('ingestion_runs')->where('id', $runId)->update([
             'status' => $status,
-            'files_seen' => $filesSeen,
+            'files_seen' => $result->filesDiscovered,
+            'rows_seen' => $result->rowsSeen,
+            'rows_stored' => $result->rowsStored,
+            'rows_rejected' => $result->rowsRejected,
             'finished_at' => now(),
-            'error_summary' => $errorSummary,
-            'details' => json_encode($details, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            'error_summary' => $result->errors === [] ? null : json_encode(array_slice($result->errors, 0, 20), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            'details' => json_encode($result, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
             'updated_at' => now(),
         ]);
     }
 
-    public function upsertSamplingPoint(int $sourceId, int $cityId, string $externalId): void
+    public function upsertSamplingPoint(int $sourceId, int $cityId, string $externalId): int
     {
         DB::table('sampling_points')->upsert(
             [[
@@ -84,26 +106,31 @@ final class EloquentEeaIngestionRepository implements EeaIngestionRepository
             ['city_id', 'updated_at'],
         );
 
+        return (int) DB::table('sampling_points')
+            ->where('source_id', $sourceId)
+            ->where('external_id', $externalId)
+            ->value('id');
     }
 
-    public function findDownloadedFile(int $datasetId, string $filename): ?StoredSourceFile
+    public function findLatestFile(int $datasetId, string $filename): ?StoredSourceFile
     {
         $file = DB::table('source_files')
             ->where('dataset_id', $datasetId)
             ->where('filename', $filename)
-            ->where('status', 'downloaded')
             ->orderByDesc('id')
-            ->first(['sha256', 'remote_etag']);
+            ->first(['id', 'sha256', 'remote_etag', 'archive_uri', 'status']);
 
-        return $file ? new StoredSourceFile($file->sha256, $file->remote_etag) : null;
+        return $file ? $this->toStoredSourceFile($file) : null;
     }
 
-    public function hasFileHash(int $datasetId, string $sha256): bool
+    public function findFileByHash(int $datasetId, string $sha256): ?StoredSourceFile
     {
-        return DB::table('source_files')
+        $file = DB::table('source_files')
             ->where('dataset_id', $datasetId)
             ->where('sha256', $sha256)
-            ->exists();
+            ->first(['id', 'sha256', 'remote_etag', 'archive_uri', 'status']);
+
+        return $file ? $this->toStoredSourceFile($file) : null;
     }
 
     public function recordDownloadedFile(
@@ -116,8 +143,8 @@ final class EloquentEeaIngestionRepository implements EeaIngestionRepository
         ?string $lastModified,
         int $size,
         string $archiveUri,
-    ): void {
-        DB::table('source_files')->insert([
+    ): StoredSourceFile {
+        $id = (int) DB::table('source_files')->insertGetId([
             'ingestion_run_id' => $runId,
             'dataset_id' => $datasetId,
             'filename' => $filename,
@@ -132,5 +159,36 @@ final class EloquentEeaIngestionRepository implements EeaIngestionRepository
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+
+        return new StoredSourceFile($id, $sha256, $etag, $archiveUri, 'downloaded');
+    }
+
+    public function updateFileImportState(
+        int $sourceFileId,
+        string $status,
+        int $rowsSeen,
+        int $rowsStored,
+        int $rowsRejected,
+        ?string $errorSummary = null,
+    ): void {
+        DB::table('source_files')->where('id', $sourceFileId)->update([
+            'status' => $status,
+            'rows_seen' => $rowsSeen,
+            'rows_stored' => $rowsStored,
+            'rows_rejected' => $rowsRejected,
+            'error_summary' => $errorSummary,
+            'updated_at' => now(),
+        ]);
+    }
+
+    private function toStoredSourceFile(object $file): StoredSourceFile
+    {
+        return new StoredSourceFile(
+            (int) $file->id,
+            $file->sha256,
+            $file->remote_etag,
+            $file->archive_uri,
+            $file->status,
+        );
     }
 }

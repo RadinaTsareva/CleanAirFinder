@@ -4,20 +4,21 @@ namespace App\Repositories\Contracts;
 
 use App\DTOs\AirQuality\Eea\IngestionContext;
 use App\DTOs\AirQuality\Eea\StoredSourceFile;
+use App\DTOs\AirQuality\Eea\SyncResult;
 
 interface EeaIngestionRepository
 {
-    public function getE1aContext(): ?IngestionContext;
+    public function getContext(string $datasetCode): ?IngestionContext;
 
     public function startRun(int $sourceId, int $datasetId): int;
 
-    public function finishRun(int $runId, string $status, int $filesSeen, array $details, ?string $errorSummary): void;
+    public function finishRun(int $runId, string $status, SyncResult $result): void;
 
-    public function upsertSamplingPoint(int $sourceId, int $cityId, string $externalId): void;
+    public function upsertSamplingPoint(int $sourceId, int $cityId, string $externalId): int;
 
-    public function findDownloadedFile(int $datasetId, string $filename): ?StoredSourceFile;
+    public function findLatestFile(int $datasetId, string $filename): ?StoredSourceFile;
 
-    public function hasFileHash(int $datasetId, string $sha256): bool;
+    public function findFileByHash(int $datasetId, string $sha256): ?StoredSourceFile;
 
     public function recordDownloadedFile(
         int $runId,
@@ -29,5 +30,14 @@ interface EeaIngestionRepository
         ?string $lastModified,
         int $size,
         string $archiveUri,
+    ): StoredSourceFile;
+
+    public function updateFileImportState(
+        int $sourceFileId,
+        string $status,
+        int $rowsSeen,
+        int $rowsStored,
+        int $rowsRejected,
+        ?string $errorSummary = null,
     ): void;
 }

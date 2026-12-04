@@ -20,7 +20,12 @@ final class EeaFileValidator
             throw new RuntimeException('The EEA API returned a URL outside the expected Parquet download format.');
         }
 
-        return new DiscoveredFile($url, $filename, $matches[1]);
+        return new DiscoveredFile(
+            $url,
+            $filename,
+            $matches[1],
+            pathinfo($filename, PATHINFO_FILENAME),
+        );
     }
 
     public function isParquetFile(string $path): bool

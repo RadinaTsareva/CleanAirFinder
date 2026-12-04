@@ -8,5 +8,6 @@ final readonly class DiscoveredFile
         public string $url,
         public string $filename,
         public string $samplingPointId,
+        public string $expectedSamplingPoint,
     ) {}
 }

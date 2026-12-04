@@ -3,9 +3,13 @@
 namespace App\Providers;
 
 use App\Providers\AirQuality\Contracts\EeaAirQualityProvider;
+use App\Providers\AirQuality\Contracts\ParquetMeasurementReader;
 use App\Providers\AirQuality\Eea\EeaDownloadClient;
+use App\Providers\AirQuality\Parquet\FlowParquetMeasurementReader;
 use App\Repositories\Contracts\EeaIngestionRepository;
+use App\Repositories\Contracts\MeasurementRepository;
 use App\Repositories\Eloquent\EloquentEeaIngestionRepository;
+use App\Repositories\Eloquent\EloquentMeasurementRepository;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -17,6 +21,8 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->bind(EeaAirQualityProvider::class, EeaDownloadClient::class);
         $this->app->bind(EeaIngestionRepository::class, EloquentEeaIngestionRepository::class);
+        $this->app->bind(MeasurementRepository::class, EloquentMeasurementRepository::class);
+        $this->app->bind(ParquetMeasurementReader::class, FlowParquetMeasurementReader::class);
     }
 
     /**

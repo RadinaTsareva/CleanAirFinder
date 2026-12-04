@@ -39,10 +39,24 @@ class ReferenceDataSeeder extends Seeder
             ['name', 'external_dataset_id', 'description', 'updated_at'],
         );
 
-        $datasetId = DB::table('air_quality_datasets')
+        DB::table('air_quality_datasets')->upsert(
+            [[
+                'source_id' => $sourceId,
+                'code' => 'e2a',
+                'name' => 'E2a up-to-date hourly measurements',
+                'external_dataset_id' => 1,
+                'description' => 'Dataset ID mapping is empirical for this project, not a formal Swagger enum.',
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]],
+            ['source_id', 'code'],
+            ['name', 'external_dataset_id', 'description', 'updated_at'],
+        );
+
+        $datasetIds = DB::table('air_quality_datasets')
             ->where('source_id', $sourceId)
-            ->where('code', 'e1a')
-            ->value('id');
+            ->whereIn('code', ['e1a', 'e2a'])
+            ->pluck('id');
 
         DB::table('pollutants')->upsert(
             [[
@@ -58,18 +72,20 @@ class ReferenceDataSeeder extends Seeder
 
         $pollutantId = DB::table('pollutants')->where('code', 'PM2.5')->value('id');
 
-        DB::table('dataset_pollutants')->upsert(
-            [[
-                'dataset_id' => $datasetId,
-                'pollutant_id' => $pollutantId,
-                'request_code' => 'PM2.5',
-                'external_code' => '6001',
-                'created_at' => $now,
-                'updated_at' => $now,
-            ]],
-            ['dataset_id', 'pollutant_id'],
-            ['request_code', 'external_code', 'updated_at'],
-        );
+        foreach ($datasetIds as $datasetId) {
+            DB::table('dataset_pollutants')->upsert(
+                [[
+                    'dataset_id' => $datasetId,
+                    'pollutant_id' => $pollutantId,
+                    'request_code' => 'PM2.5',
+                    'external_code' => '6001',
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]],
+                ['dataset_id', 'pollutant_id'],
+                ['request_code', 'external_code', 'updated_at'],
+            );
+        }
 
         $cities = [
             ['slug' => 'varna', 'name' => 'Варна', 'source_name' => 'Varna'],

@@ -8,7 +8,11 @@ final readonly class IngestionContext
     public function __construct(
         public int $sourceId,
         public int $datasetId,
+        public string $datasetCode,
         public int $externalDatasetId,
+        public int $pollutantId,
+        public string $externalPollutantCode,
+        public string $preferredUnit,
         public array $cities,
     ) {}
 }

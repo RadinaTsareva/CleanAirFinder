@@ -129,14 +129,12 @@ becomes necessary.
 ### Why not a separate Python ingestion service?
 
 Python and pandas/pyarrow were useful for exploratory Parquet
-inspection. That does not automatically justify a permanent second
-runtime and service.
-
-The production ingestion workflow should initially live in Laravel to
-keep deployment and operations simpler. If PHP Parquet processing proves
-impractical or inefficient, a narrowly scoped Python command/worker can
-be evaluated later. It should be introduced only with evidence and a
-clearly defined interface.
+inspection. The production importer now uses the flow-php/parquet
+reader inside Laravel, avoiding a second runtime and service. It reads
+rows as a generator and allows the ingestion service to persist bounded
+batches. This keeps deployment simpler; the trade-off is that parsing
+uses PHP worker CPU and memory and should be monitored as file volume
+grows.
 
 ## 5. Frontend: Blade instead of a separate React SPA
 
@@ -523,7 +521,8 @@ Do not hard-code these until they are explicitly decided and tested:
     archive.
 9.  Final city aggregation, station eligibility, and data-coverage
     thresholds.
-10. Whether E2a is incorporated for current dates.
+10. E2a hourly-to-daily aggregation, timezone conversion, and overlap
+    with E1a before using E2a in rankings.
 
 ## 14. Short interview explanation
 

@@ -71,9 +71,10 @@ integer but does not provide a formal enum in the inspected definition.
 Treat the mapping as empirically verified during this project, not as a
 self-describing API contract.
 
-E1a and E2a must not be silently mixed. If the application later
-combines them to extend the latest date range, the source and
-verification provenance must remain available, and the transition must
+E1a and E2a are ingested and stored separately. They must not be
+silently mixed. If the application later combines them to extend the
+latest date range, the source and verification provenance must remain
+available, and timezone, aggregation, overlap, and transition rules must
 be documented.
 
 ### 2.2 Pollutant
@@ -453,13 +454,15 @@ It may be useful for a separate current-conditions feature, but it was not chose
 
 ### 11.3 EEA E2a — up-to-date measurements
 
-**Decision: not used as the primary historical dataset; retained as a possible source for current-period updates.**
+**Decision: not used as the primary historical dataset; ingested as a separate hourly source for current-period data.**
 
 E2a is the EEA's up-to-date dataset. During discovery, the API returned four PM2.5 files for three Bulgarian cities: Varna, Sofia, and Ruse. This was narrower city coverage than the eight E1a files found for seven cities.
 
 The inspected E2a files for the two Sofia sampling points contained hourly records and a mixture of validity and verification flag values. The records also require careful handling of incomplete days and timezone conversion before they can be compared with E1a daily aggregates.
 
-E2a is therefore not substituted for E1a in the historical analysis. It may later be ingested for the most recent period, provided that the application preserves dataset provenance, applies documented quality rules, handles hourly-to-daily aggregation consistently, and defines how overlapping E1a/E2a periods are reconciled.
+E2a is not substituted for E1a in the historical analysis and is not mixed into its ranking. The project decision is to check E2a files hourly and E1a files daily. All E2a rows are retained with their quality flags; only rows satisfying the project eligibility checks are marked quality_eligible. Before E2a can contribute to a ranking, the project still needs to define timezone handling, hourly-to-daily aggregation, and reconciliation of periods that overlap E1a.
+
+During the local import on 2026-12-04, the EEA API returned four E2a PM2.5 files for Varna, Sofia (two sampling points), and Ruse. The four files contained 31,814 rows; 1,489 did not satisfy the project's current eligibility checks. This is a result from that import run and is not proof of complete coverage.
 
 ### 11.4 EEA AirBase — historical data
 
@@ -506,7 +509,7 @@ This selection has an important limitation: the current E1a inventory contains P
 | Option | Decision | Main reason |
 |---|---|---|
 | EEA E1a | **Selected for historical core** | Validated historical station measurements; suitable date range and local ingestion workflow |
-| EEA E2a | Possible future extension | Current/up-to-date data, but narrower observed city coverage and hourly quality/timezone handling still required |
+| EEA E2a | Ingested separately for current data | Current/up-to-date hourly data; narrower observed city coverage; timezone, hourly aggregation, and overlap rules remain open for ranking |
 | OpenAQ | Not primary | Bulgarian city/pollutant historical coverage was not established as sufficiently complete during initial evaluation |
 | Google Maps Air Quality API | Not primary | Historical window discussed during evaluation was too short for the assignment's long-term history requirement; persistent storage terms need review |
 | EEA AirBase | Not in initial version | Earlier period (2002–2012); not needed for the initial 2013-onward scope |

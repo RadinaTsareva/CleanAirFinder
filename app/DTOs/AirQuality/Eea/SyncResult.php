@@ -11,6 +11,9 @@ final readonly class SyncResult
         public int $filesDiscovered,
         public int $filesDownloaded,
         public int $filesUnchanged,
+        public int $rowsSeen,
+        public int $rowsStored,
+        public int $rowsRejected,
         public array $errors,
     ) {}
 

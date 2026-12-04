@@ -79,7 +79,7 @@ For PM2.5:
 E1a is the primary historical source because it provides validated historical station measurements from 2013 onward and exposes station-level Parquet files suitable for repeatable local ingestion and historical queries.
 
 Other options:
-- **E2a:** retained as a possible current-data extension, but it has narrower Bulgarian city coverage in the discovery run and hourly records that require careful quality and timezone handling.
+- **E2a:** ingested separately as the up-to-date hourly series. Its Bulgarian city coverage is narrower in the observed discovery run; timezone and hourly-to-daily aggregation remain open before using it in a ranking.
 - **OpenAQ:** not selected as primary because sufficiently complete and consistent historical PM2.5 coverage for the target Bulgarian cities was not established during initial evaluation. It could be reconsidered as a supplementary source after a separate coverage, terms, attribution, and deduplication review.
 - **Google Maps Air Quality API:** not selected for the historical core because the historical window considered during evaluation was too short for the long-range historical requirement. Review current product documentation and storage terms before making any future claim or reuse decision.
 - **AirBase:** covers the earlier 2002–2012 period and is not needed for the initial 2013-onward scope. Could be considered later to extend the history.
@@ -282,6 +282,15 @@ The following decisions were confirmed for the first version:
   including days with no qualifying measurements.
 - Use the E1a daily date as provided by the source; do not apply a timezone
   conversion without evidence and a documented rule.
+- Poll the EEA API for E1a once per day and E2a once per hour. This is the
+  ingestion frequency; E1a rows remain daily and E2a rows remain hourly.
+- Persist all source rows with provenance and original quality flags.
+  quality_eligible is true only for rows that meet the project checks,
+  including Validity = 1 and Verification = 1; ineligible rows remain
+  stored for audit and recomputation.
+- Store E2a timestamps as source wall-clock values without timezone
+  conversion. Do not combine E2a and E1a values in a ranking until the
+  timezone, hourly-to-daily aggregation, and overlap rules are settled.
 - Keep Varna in the calculations where its E1a measurements qualify. Its
   station metadata remains unknown; do not invent a station type or
   coordinates. Show that limitation with the result.
@@ -303,24 +312,27 @@ definitive city ranking:
    weighting and how city-level coverage is calculated.
 4. How a city with no eligible station or less than 75% coverage is shown as
    unavailable.
-5. Whether E2a is added for current dates and, if so, how its hourly records,
-   timezone, and overlap with E1a are handled.
+5. How the separately ingested E2a hourly records are converted into
+   comparable daily values, timezone-handled, and reconciled with E1a before
+   they are used in a ranking.
 6. How to handle cities without E1a PM2.5 data without silently mixing
    measured and modelled data.
 
-## 11. Proposed database direction (not yet implemented)
+## 11. Database schema implemented
 
-A possible initial schema:
+The current Laravel migrations implement:
 
 - `cities`
 - `air_quality_stations`
 - `sampling_points`
 - `pollutants`
-- `data_sources`
+- `air_quality_sources`
+- `air_quality_datasets`
+- `dataset_pollutants`
 - `measurements`
-- `daily_station_aggregates`
-- `daily_city_aggregates`
-- `ingestion_runs` (and optionally ingestion error/event records)
+- `source_files`
+- `ingestion_runs`
+- `source_city_names`
 
 Keep raw measurement provenance:
 - source/dataset identifier;
@@ -333,9 +345,13 @@ Keep raw measurement provenance:
 - result time / source record identifier where useful;
 - ingestion batch/run reference.
 
-Do not discard raw records after computing aggregates. Aggregates should be reproducible from retained raw data and the documented calculation rules.
+The measurements table preserves source fields, quality flags, raw payload,
+sampling-point provenance, source-file id and row index. Source-file row
+indexes are unique within each file so a retried import is idempotent.
+Station/day and city/day aggregate tables are not implemented because the
+aggregation methodology remains open.
 
-Potential uniqueness key for daily station data must be validated against the actual source semantics before a migration is written; do not assume a key without checking duplicate behaviour across updates/datasets.
+The uniqueness key on source file plus row index makes retries of one file idempotent. It is not a natural key for observations across different file revisions. Historical queries must select a single applicable revision per source filename after update semantics are validated.
 
 ## 12. Architecture direction
 
@@ -345,7 +361,7 @@ Preferred direction:
 - PostgreSQL for raw measurements and precomputed aggregates;
 - Redis for queues/cache;
 - Laravel scheduler dispatches ingestion jobs;
-- queued ingestion downloads source files, validates, normalizes, deduplicates, and stores records;
+- queued ingestion downloads source files, validates, normalizes, and stores records in idempotent file-row batches;
 - aggregate jobs update station/day and city/day summaries;
 - API/provider abstraction (e.g. `AirQualityProvider`) isolates EEA-specific retrieval from domain logic;
 - archive raw data older than 36 months to S3-compatible object storage, while keeping the required recent queryable history readily available;
@@ -358,15 +374,15 @@ Do not build a second microservice unless justified. Do not fetch third-party da
 Recommended sequence:
 
 1. Confirm this context against the actual repository structure and assignment document.
-2. Add the source-analysis document to the repository as `DATA_SOURCE_ANALYSIS.md`.
-3. Resolve or explicitly record Varna's missing station metadata and the E2a timezone questions.
+2. Keep the source-analysis document in sync with implemented EEA ingestion and observed inventory.
+3. E2a is now ingested hourly; resolve timezone, hourly aggregation, and overlap questions before using it in a ranking. Varna's missing metadata remains documented.
 4. Agree the station-selection scenarios and city aggregation method. The E1a quality flags and 75% period-coverage threshold are already confirmed.
-5. Design and review PostgreSQL migrations.
-6. EEA file discovery/download/archive MVP is implemented with retry/backoff, timeouts, Parquet signature and archive checksum validation, idempotency, provenance, and an ingestion run record. Parsing source rows into `measurements` remains to be implemented.
-7. Implement aggregation and historical query services.
-8. Add tests for missing days, leap years, duplicate ingestion, invalid records, station selection, timezone boundaries, and E1a/E2a overlap.
-9. Build the Blade UI and show coverage/limitations with every result.
-10. Add Docker Compose, observability, README, and one-command setup/deployment.
+5. Migrations and reference data for E1a/E2a and measurements are implemented; validate the production PostgreSQL setup when Docker Compose is added.
+6. EEA E1a daily and E2a hourly discovery, download, archive, Parquet parsing, quality eligibility marking, and measurement persistence are implemented. Keep the two datasets separate.
+7. Finalize E2a timezone, hourly-to-daily aggregation, and E1a/E2a overlap rules before using E2a in a ranking.
+8. Agree station selection, multiple-station weighting, city aggregation, and city-level coverage calculations.
+9. Implement aggregation and historical query services, with the confirmed 75% period threshold.
+10. Build the date-range UI and show coverage/limitations with every result; add Docker Compose, operational observability, and deployment setup.
 
 ## 14. Instructions for Codex
 
@@ -406,7 +422,7 @@ Do not implement anything yet. Do not make assumptions about the unresolved rank
 
 - `EeaAirQualityProvider` isolates EEA HTTP calls; `EeaDownloadClient` under `app/Providers/AirQuality/Eea` implements discovery, metadata checks, and streamed downloads.
 - `EeaIngestionRepository` and its Eloquent implementation own application database queries and writes for the ingestion use case.
-- `SyncEeaE1aService` coordinates discovery, file validation, idempotency, private archive writes, and run results.
-- `SyncEeaE1aJob` is dispatched monthly by Laravel's scheduler. The Artisan command is a thin manual entry point.
-- A successful local API sync discovered and archived eight E1a PM2.5 Parquet files across seven cities. This is an observed inventory, not proof that the remaining cities have no source data.
-- The current service archives raw files only. Measurement parsing, row-level quality filtering, and persistence into `measurements` are not implemented yet.
+- `SyncEeaDatasetJob` is dispatched daily for E1a and hourly for E2a. The Artisan command is a thin manual entry point.
+- `FlowParquetMeasurementReader` reads rows incrementally; `EeaMeasurementNormalizer` preserves source values and marks project quality eligibility; `MeasurementRepository` upserts batches using (source_file_id, source_row_index).
+- A local import on 2026-12-04 processed eight E1a files and four E2a files: 32,965 E1a rows and 31,814 E2a rows. All rows were retained; 1,489 E2a rows were marked quality-ineligible. This is an observed inventory, not proof that other cities have no source data.
+- The project has not implemented daily/city aggregation or a ranking. E2a timestamps are preserved without timezone conversion and the series must remain separate from E1a until overlap and aggregation decisions are made.
