@@ -184,25 +184,41 @@
             margin-top: 16px;
             border: 0;
             border-radius: 10px;
-            background: #dfe8e2;
-            color: #53645d;
-            cursor: not-allowed;
+            background: var(--green);
+            color: white;
+            cursor: pointer;
             font: inherit;
             font-size: 14px;
             font-weight: 700;
         }
 
-        .pending-note {
-            display: flex;
-            gap: 9px;
-            align-items: flex-start;
-            margin: 13px 0 0 !important;
-            color: #727e78 !important;
-            font-size: 11px !important;
-            line-height: 1.5;
-        }
+        .submit:hover { background: var(--green-dark); }
+        .form-error { margin: 6px 0 0; color: #a63e32; font-size: 12px; }
+        .form-error-summary { margin: 0 0 14px; padding: 10px 12px; border-radius: 8px; background: #fff1ef; color: #91362b; font-size: 12px; }
+        .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
-        .pending-note span { color: var(--amber); }
+        .result-section { padding: 26px 0 12px; }
+        .result-heading { margin: 0 0 7px; font-size: 28px; letter-spacing: -.04em; }
+        .result-period { margin: 0 0 22px; color: var(--muted); font-size: 13px; }
+        .winner-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+        .winner-card { min-height: 160px; padding: 19px; border: 1px solid var(--line); border-radius: 14px; background: white; }
+        .winner-card h3 { margin: 0 0 8px; color: var(--green); font-size: 12px; }
+        .winner-card p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.55; }
+        .winner-city { margin: 8px 0 4px !important; color: var(--ink) !important; font-size: 21px !important; font-weight: 700; }
+        .winner-value { margin-top: 8px !important; color: var(--green-dark) !important; font-size: 15px !important; font-weight: 700; }
+        .table-card { margin-top: 20px; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: white; }
+        .table-card h3 { margin: 0; padding: 17px 19px 0; font-size: 16px; }
+        .table-card > p { margin: 5px 19px 13px; color: var(--muted); font-size: 12px; }
+        .table-wrap { overflow-x: auto; }
+        .comparison-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 12px; }
+        .comparison-table th, .comparison-table td { min-width: 175px; padding: 12px 14px; border-top: 1px solid #edf0ec; vertical-align: top; }
+        .comparison-table th { background: #f7f9f6; color: #52635d; font-size: 11px; font-weight: 700; }
+        .comparison-table th:first-child, .comparison-table td:first-child { position: sticky; left: 0; min-width: 150px; background: white; font-weight: 650; }
+        .comparison-table th:first-child { background: #f7f9f6; }
+        .comparison-table strong { display: block; color: var(--green-dark); font-size: 13px; }
+        .comparison-table small { display: block; margin-top: 3px; color: var(--muted); font-size: 10px; }
+        .unavailable { display: block; color: #8a6250; font-weight: 650; }
+        .result-method { margin: 12px 0 0; color: var(--muted); font-size: 11px; line-height: 1.6; }
 
         .stats {
             display: grid;
@@ -301,6 +317,7 @@
             .hero { grid-template-columns: 1fr; gap: 32px; padding: 52px 0 40px; }
             .period-card { max-width: 560px; }
             .section { grid-template-columns: 1fr; gap: 28px; padding: 48px 0 56px; }
+            .winner-grid { grid-template-columns: 1fr; }
         }
 
         @media (max-width: 520px) {
@@ -337,34 +354,104 @@
                 <div class="eyebrow">Въздухът във времето</div>
                 <h1 id="page-title">Къде въздухът е <span>по-чист?</span></h1>
                 <p class="intro">
-                    Сравни средногодишните и историческите нива на PM2.5 в българските градове.
-                    Всяка бъдеща класация ще показва и колко пълни са данните зад нея.
+                    Сравни средните исторически нива на PM2.5 в българските градове за избран период.
+                    Виж резултатите във всеки сценарий, покритието и ограниченията на наличните данни.
                 </p>
             </div>
 
-            <form class="period-card" aria-describedby="comparison-status">
+            <form class="period-card" action="{{ route('comparison') }}" method="get">
                 <h2>Избери период</h2>
-                <p>Посочи начална и крайна дата за сравнението.</p>
+                <p>Сравнението използва дневни EEA измервания за PM2.5.</p>
+                @if ($errors->any())
+                    <div class="form-error-summary" role="alert">Провери въведените дати и опитай отново.</div>
+                @endif
                 <div class="fields">
                     <div>
                         <label for="date-from">От дата</label>
-                        <input id="date-from" name="from" type="date" disabled>
+                        <input id="date-from" name="from" type="date" value="{{ old('from', $from ?? '') }}" max="{{ now('Europe/Sofia')->toDateString() }}" required aria-describedby="from-error">
+                        @error('from')<p class="form-error" id="from-error">{{ $message }}</p>@enderror
                     </div>
                     <div>
                         <label for="date-to">До дата</label>
-                        <input id="date-to" name="to" type="date" disabled>
+                        <input id="date-to" name="to" type="date" value="{{ old('to', $to ?? '') }}" max="{{ now('Europe/Sofia')->toDateString() }}" required aria-describedby="to-error">
+                        @error('to')<p class="form-error" id="to-error">{{ $message }}</p>@enderror
                     </div>
                 </div>
-                <button class="submit" type="button" disabled>Сравнението се подготвя</button>
-                <p class="pending-note" id="comparison-status"><span aria-hidden="true">●</span>Работим по проверката на данните и правилата за сравнение.</p>
+                <button class="submit" type="submit">Сравни градовете</button>
             </form>
         </section>
 
+        @if ($comparison)
+            <section class="shell result-section" aria-labelledby="result-title">
+                <h2 class="result-heading" id="result-title">Сравнение на градовете</h2>
+                <p class="result-period">
+                    Период: {{ $comparison->period->from->format('d.m.Y') }} – {{ $comparison->period->to->format('d.m.Y') }}
+                    · {{ $comparison->period->expectedDays() }} календарни дни
+                </p>
+
+                <div class="winner-grid">
+                    @foreach ($comparison->scenarios as $scenarioComparison)
+                        <article class="winner-card">
+                            <h3>{{ $scenarioComparison->scenario->label() }}</h3>
+                            <p>{{ $scenarioComparison->scenario->description() }}</p>
+                            @if ($scenarioComparison->winners !== [])
+                                @foreach ($scenarioComparison->winners as $winner)
+                                    <p class="winner-city">{{ $winner->cityName }}</p>
+                                    <p class="winner-value">{{ number_format($winner->average, 2, ',', ' ') }} µg/m³</p>
+                                    <p>Покритие: {{ number_format($winner->coveragePercent, 1, ',', ' ') }}%</p>
+                                @endforeach
+                            @else
+                                <p class="winner-city">Няма надежден резултат</p>
+                                <p>Нито един град няма поне 75% покритие в този сценарий.</p>
+                            @endif
+                        </article>
+                    @endforeach
+                </div>
+
+                <div class="table-card">
+                    <h3>Всички 17 града</h3>
+                    <p>Средните стойности се показват само при покритие поне 75%. „Няма данни“ означава, че няма допустими измервания за избрания период и сценарий.</p>
+                    <div class="table-wrap">
+                        <table class="comparison-table">
+                            <caption class="visually-hidden">PM2.5 средна концентрация и покритие по град и сценарий</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Град</th>
+                                    @foreach ($comparison->scenarios as $scenarioComparison)
+                                        <th scope="col">{{ $scenarioComparison->scenario->label() }}</th>
+                                    @endforeach
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach ($comparison->cityRows as $cityRow)
+                                    <tr>
+                                        <th scope="row">{{ $cityRow->cityName }}</th>
+                                        @foreach ($cityRow->scenarioResults as $cityResult)
+                                            <td>
+                                                @if ($cityResult->eligible)
+                                                    <strong>{{ number_format($cityResult->average, 2, ',', ' ') }} µg/m³</strong>
+                                                    <small>Покритие: {{ number_format($cityResult->coveragePercent, 1, ',', ' ') }}%</small>
+                                                @else
+                                                    <span class="unavailable">{{ $cityResult->hasData() ? 'Недостатъчно покритие' : 'Няма данни' }}</span>
+                                                    <small>Покритие: {{ number_format($cityResult->coveragePercent, 1, ',', ' ') }}%</small>
+                                                @endif
+                                            </td>
+                                        @endforeach
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <p class="result-method">За всеки ден станциите в избрания сценарий имат еднаква тежест. Периодната средна стойност е средноаритметично на наличните дневни градски стойности. Покритието се дели на всички календарни дни, включително дните без измервания. Само EEA E1a PM2.5 записи с Validity = 1 и Verification = 1 участват.</p>
+            </section>
+        @endif
+
         <section class="shell" aria-label="Покритие на наличните данни">
             <div class="stats">
-                <div class="stat"><strong>7 от 17</strong><span>града с открити E1a PM2.5 файлове</span></div>
-                <div class="stat"><strong>8</strong><span>измервателни точки в наличния набор</span></div>
-                <div class="stat"><strong>2013–2025</strong><span>период на проверените дневни данни</span></div>
+                <div class="stat"><strong>17</strong><span>града, проверявани във всяко сравнение</span></div>
+                <div class="stat"><strong>3</strong><span>паралелни сценария за избор на станции</span></div>
+                <div class="stat"><strong>75%</strong><span>минимално покритие за участие в класацията</span></div>
             </div>
         </section>
 
@@ -391,8 +478,8 @@
         </section>
 
         <aside class="shell notice">
-            <strong>Важно за обхвата:</strong> EEA инвентаризацията съдържа измервания за 7 от 17-те открити български града.
-            Varna има PM2.5 измервания и остава в анализа, но станционните ѝ метаданни не са намерени. Градове без достатъчно данни ще бъдат показвани като недостъпни за избрания период, а не като чисти или замърсени.
+            <strong>Важно за обхвата:</strong> EEA инвентаризацията съдържа дневни E1a PM2.5 измервания за 7 от 17-те открити български града.
+            Варна участва в сценариите, които допускат станции без потвърден тип; метаданните ѝ за тип и район остават неизвестни. Градове без достатъчно данни се показват като недостъпни за класацията.
         </aside>
     </main>
 

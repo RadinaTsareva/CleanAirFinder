@@ -231,8 +231,9 @@ comparatively high daily coverage for that calendar year. However, this
 alone does not establish that each point is representative of its entire
 city.
 
-The mean values above are sampling-point means, not yet validated
-city-level means or a final city ranking.
+The mean values above are sampling-point means. The city-level calculation
+rules approved on 2026-12-05 are documented in section 7 and produce three
+separately labelled comparison scenarios.
 
 ## 6. Station metadata findings
 
@@ -295,14 +296,19 @@ The other matched points include both urban and suburban
 classifications. The current metadata does not support treating every
 point as an interchangeable representation of a city.
 
-Before finalizing city-level aggregation, investigate whether
-station-area classifications should affect eligibility or weighting. Do
-not silently discard a point or assign an invented weight.
+The project approved three separate comparison scenarios on 2026-12-05:
+urban only; urban plus suburban and unclassified stations; and all available
+stations, including rural-nearcity. Each scenario has its own winner. The
+three results are parallel comparison views, not a single combined score.
+Within each day, selected stations have equal weight; a city's period mean
+is the arithmetic mean of its observed daily city values. Varna is treated
+as unclassified in the second and third scenarios and is excluded from the
+urban-only scenario.
 
-## 7. Provisional data-quality and calculation rules
+## 7. Agreed data-quality and calculation rules
 
-The following are **project assumptions for evaluation**, not official
-EEA requirements:
+The following are **project rules for the first implementation**, not
+official EEA requirements:
 
 1.  Use E1a as the primary source for historical validated measurements.
 2.  Initially include only PM2.5.
@@ -315,16 +321,27 @@ EEA requirements:
 5.  Calculate coverage against every calendar day in the requested
     period, including days with zero measurements. Do not calculate
     coverage only over dates present in the data.
-6.  Do not treat a sampling-point mean as a city mean until a defensible
-    station-selection and aggregation method has been documented.
-7.  Do not mix E1a and E2a records without preserving dataset provenance
+6.  Use three separate station-selection scenarios: urban only; urban,
+    suburban, and unclassified; and all available station areas. Report a
+    separate winner for each scenario.
+7.  For each scenario, calculate a daily city value as the arithmetic mean
+    of the selected stations with eligible data on that day. Calculate the
+    period mean from the observed daily city values, with one city-day given
+    equal weight.
+8.  Calculate city coverage as distinct calendar days with at least one
+    eligible selected station divided by all calendar days in the requested
+    period. Require at least 75% coverage to qualify for that scenario's
+    ranking. Show all 17 reference cities, with no-data and below-threshold
+    cities marked unavailable.
+9.  Keep Varna's station area/type unknown. Include it as unclassified in
+    scenarios 2 and 3; do not infer coordinates or station category.
+10. Do not mix E1a and E2a records without preserving dataset provenance
     and defining overlap/deduplication rules.
-8.  Do not invent coordinates or missing station metadata. Store
+11. Do not invent coordinates or missing station metadata. Store
     unavailable metadata as nullable and record its provenance.
 
-A minimum coverage threshold for user queries has not yet been
-finalized. Candidate thresholds such as 75% may be tested, but should
-not be described as an EEA standard.
+The 75% coverage threshold is a project rule and must not be described as
+an EEA standard.
 
 ## 8. Known limitations and risks
 
@@ -348,20 +365,22 @@ not be described as an EEA standard.
     November 2026; availability may change as EEA publishes or updates
     datasets.
 
-## 9. Proposed application behaviour
+## 9. First-version application behaviour
 
-For a selected city and date range, the application should:
+For a selected date range, the application:
 
 1.  Query locally stored daily PM2.5 measurements.
 2.  Determine the expected calendar days in the requested range.
 3.  Calculate coverage using the full calendar-day denominator.
 4.  Apply the documented validity and eligibility rules.
-5.  Calculate the average only over eligible observations.
-6.  Return the result with its coverage and source context.
-7.  Explain when the city is unavailable or does not meet the chosen
-    completeness threshold.
-8.  Avoid presenting a ranking as definitive when station metadata or
-    city representativeness is insufficient.
+5.  Calculate a daily city value for each scenario from eligible station
+    values, then average the observed city-day values for the period.
+6.  Return one separately labelled winner per scenario with its average,
+    coverage, date range, and source context.
+7.  Show all 17 reference cities. Cities with no eligible observations or
+    less than 75% coverage are unavailable and cannot win.
+8.  Explain that winners are scenario-specific and that the three scenarios
+    reflect different station-area selections.
 
 The UI should distinguish: - measured concentration (µg/m³); - data
 coverage (%); - date range; - number of contributing sampling points; -
@@ -375,15 +394,14 @@ source dataset (E1a/E2a); - relevant limitations or missing metadata.
     E2a records, including daylight-saving transitions.
 -   [ ] Inspect station metadata and measurement history for possible
     station changes or discontinuities.
--   [ ] Decide how to handle urban, suburban, and rural-nearcity points
-    in city comparisons.
--   [ ] Test candidate completeness thresholds against several date
-    ranges.
+-   [x] Agree urban, suburban, rural-nearcity, and unclassified station
+    scenarios, daily city aggregation, and the 75% coverage rule.
+-   [ ] Validate that the latest successfully processed source-file
+    revision is the applicable EEA snapshot when filenames are updated.
 -   [ ] Decide whether the product should compare only cities with
     sufficient E1a coverage or use a clearly disclosed fallback source
     for cities without E1a.
--   [ ] Document the final city aggregation method before implementing
-    it.
+-   [x] Document the initial city aggregation method before implementation.
 
 ------------------------------------------------------------------------
 

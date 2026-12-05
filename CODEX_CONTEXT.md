@@ -13,6 +13,10 @@ The result should include:
 - the date range and source context;
 - an explanation of limitations or insufficient data.
 
+The first comparison presents three parallel station-selection scenarios,
+each with its own cleanest-city result; it does not claim one scenario is
+the uniquely correct representation of a city.
+
 The application must not imply nationwide coverage if the selected data source does not cover all Bulgarian cities.
 
 ## 2. Agreed technology direction
@@ -54,7 +58,9 @@ The assignment expects:
 - README documentation of architecture, sources, assumptions, trade-offs, and future work;
 - a deployed application.
 
-The 36-month archive workflow and final station-selection/city-aggregation methodology have not yet been finalized.
+The 36-month archive workflow has not yet been finalized. The initial
+city-comparison methodology was approved on 2026-12-05 and is documented
+in section 10.
 
 ## 4. EEA investigation — selected source
 
@@ -283,9 +289,26 @@ The following decisions were confirmed for the first version:
 - Include a measurement in calculations only when both `Validity = 1` and
   `Verification = 1`. Preserve both flags on every stored raw record.
 - Require at least 75% coverage of the inclusive calendar-day period for a
-  city result to qualify. This is a project rule, not an EEA standard. The
-  precise application of this threshold to station-level versus city-level
-  coverage depends on the final aggregation method below.
+  city result to qualify. This is a project rule, not an EEA standard.
+- Use three parallel station-selection scenarios, each with its own winner:
+  1. `urban` only;
+  2. `urban`, `suburban`, and stations with unknown area/type;
+  3. all available stations, including `rural-nearcity`.
+- In each scenario, calculate one city value per observed day as the
+  arithmetic mean of the selected stations' eligible daily values. Each
+  station contributes equally on a day when it has a qualifying value. The
+  period average is the arithmetic mean of the available city-day values.
+- City coverage is the number of calendar days with at least one qualifying
+  selected station divided by every calendar day in the requested period.
+  Cities below 75% coverage, and cities with no qualifying data, remain in
+  the 17-city table as unavailable and cannot win.
+- Varna's station has no confirmed area/type in the inspected EEA metadata.
+  It participates as unclassified in scenario 2 and in scenario 3; it is
+  excluded from urban-only scenario 1. No station category or coordinates
+  are inferred for it.
+- Treat these as three transparent comparison views. Each winner is valid
+  only within its displayed scenario; the product does not combine the three
+  into a fourth winner.
 - Calculate coverage against every calendar day in the requested interval,
   including days with no qualifying measurements.
 - Use the E1a daily date as provided by the source; do not apply a timezone
@@ -308,23 +331,13 @@ The following decisions were confirmed for the first version:
 - Retain source records and provenance even when a record does not qualify
   for a calculation, so results can be audited and recomputed.
 
-The following remain open and must be settled before implementing a single
-definitive city ranking:
+The following remain open:
 
-1. How urban, suburban, rural-nearcity, and unclassified stations are treated
-   in the primary comparison.
-2. Whether to present parallel sensitivity views (for example urban-only,
-   urban/suburban/unclassified, and all available points). These are proposed
-   comparison scenarios, not yet an approved final ranking method.
-3. How multiple stations in one city are combined, including station/day
-   weighting and how city-level coverage is calculated.
-4. How a city with no eligible station or less than 75% coverage is shown as
-   unavailable.
-5. How the separately ingested E2a hourly records are converted into
+1. How the separately ingested E2a hourly records are converted into
    comparable daily values, timezone-handled, and reconciled with E1a before
    they are used in a ranking.
-6. How to handle cities without E1a PM2.5 data without silently mixing
-   measured and modelled data.
+2. The archive bucket layout, storage class, lifecycle policy, and approved
+   deletion/retention action.
 
 ## 11. Database schema implemented
 
@@ -356,10 +369,13 @@ Keep raw measurement provenance:
 The measurements table preserves source fields, quality flags, raw payload,
 sampling-point provenance, source-file id and row index. Source-file row
 indexes are unique within each file so a retried import is idempotent.
-Station/day and city/day aggregate tables are not implemented because the
-aggregation methodology remains open.
+The first historical comparison calculates station/day and city/day values
+from locally stored E1a measurements at request time. The query keeps the
+range bounded and selects the latest successfully processed file revision
+for each E1a filename so prior revisions are not counted twice. Persisted
+aggregate tables can be added if measured query performance requires them.
 
-The uniqueness key on source file plus row index makes retries of one file idempotent. It is not a natural key for observations across different file revisions. Historical queries must select a single applicable revision per source filename after update semantics are validated.
+The uniqueness key on source file plus row index makes retries of one file idempotent. It is not a natural key for observations across different file revisions. The initial comparison selects the latest successfully processed source-file revision per E1a filename to avoid counting old and new copies together. Validate EEA file-update semantics as part of production data-quality work.
 
 ## 12. Architecture direction
 
@@ -377,20 +393,18 @@ Preferred direction:
 
 Do not build a second microservice unless justified. Do not fetch third-party data on every user query.
 
-## 13. Immediate next steps
+## 13. Current next steps
 
-Recommended sequence:
-
-1. Confirm this context against the actual repository structure and assignment document.
-2. Keep the source-analysis document in sync with implemented EEA ingestion and observed inventory.
-3. E2a is now ingested hourly; resolve timezone, hourly aggregation, and overlap questions before using it in a ranking. Varna's missing metadata remains documented.
-4. Agree the station-selection scenarios and city aggregation method. The E1a quality flags and 75% period-coverage threshold are already confirmed.
-5. Migrations and reference data for E1a/E2a and measurements are implemented; validate the production PostgreSQL setup when Docker Compose is added.
-6. EEA E1a daily and E2a hourly discovery, download, archive, Parquet parsing, quality eligibility marking, and measurement persistence are implemented. Keep the two datasets separate.
-7. Finalize E2a timezone, hourly-to-daily aggregation, and E1a/E2a overlap rules before using E2a in a ranking.
-8. Agree station selection, multiple-station weighting, city aggregation, and city-level coverage calculations.
-9. Implement aggregation and historical query services, with the confirmed 75% period threshold.
-10. Build the date-range UI and show coverage/limitations with every result; add Docker Compose, operational observability, and Railway deployment setup.
+1. Validate EEA source-file revision/update semantics against subsequent
+   E1a imports; the current query uses the latest successfully processed
+   revision per filename.
+2. Resolve E2a timezone, hourly-to-daily aggregation, and E1a/E2a overlap
+   rules before adding E2a to historical comparisons.
+3. Implement and verify the 36-month raw-data archive workflow without
+   deleting source data before archive verification and an approved
+   retention policy.
+4. Add comparison tests and inspect query performance as stored history
+   grows.
 
 ## 14. Instructions for Codex
 
@@ -401,19 +415,20 @@ When working on this project:
 - Do not overwrite or delete the user's exploratory scripts or downloaded source files.
 - Do not assume that all 17 cities have data; the current E1a inventory covers seven cities only.
 - Do not invent missing coordinates, station metadata, API responses, or source coverage.
-- Do not call sampling-point averages "city averages" until the city aggregation method is agreed.
+- Do not collapse the three approved city-comparison scenarios into one
+  winner; label each scenario and show its coverage.
 - Do not mix E1a, E2a, AirBase, gap-filled E2a, and CAMS values without explicit source-specific rules and provenance.
 - Treat the 75% coverage threshold and the `Validity = 1` plus
   `Verification = 1` filters as confirmed project rules, not EEA standards.
-- Treat station selection, multiple-station weighting, and city-level
-  aggregation as unresolved until explicitly agreed.
+- Use the approved 2026-12-05 station-selection, station/day weighting, and
+  coverage rules in section 10. Ask before changing them.
 - Do not use Google Search results or third-party web claims as ranking data;
   use verified EEA measurements for the first version.
 - Prefer Laravel/PHP for production ingestion and application logic; Python was used for exploratory data inspection.
 - Explain significant architectural choices and trade-offs so they can be defended in a technical interview.
 - Make changes incrementally, run tests, and report exactly which files were changed and which commands/tests were run.
-- If a critical station-selection or aggregation decision is unresolved, ask
-  before hard-coding it.
+- If a future feature requires changing an approved calculation rule, ask
+  before hard-coding the change.
 
 ## 15. Suggested first prompt to Codex
 
@@ -433,4 +448,8 @@ Do not implement anything yet. Do not make assumptions about the unresolved rank
 - `SyncEeaDatasetJob` is dispatched daily for E1a and hourly for E2a. The Artisan command is a thin manual entry point.
 - `FlowParquetMeasurementReader` reads rows incrementally; `EeaMeasurementNormalizer` preserves source values and marks project quality eligibility; `MeasurementRepository` upserts batches using (source_file_id, source_row_index).
 - A local import on 2026-12-04 processed eight E1a files and four E2a files: 32,965 E1a rows and 31,814 E2a rows. All rows were retained; 1,489 E2a rows were marked quality-ineligible. This is an observed inventory, not proof that other cities have no source data.
-- The project has not implemented daily/city aggregation or a ranking. E2a timestamps are preserved without timezone conversion and the series must remain separate from E1a until overlap and aggregation decisions are made.
+- The first date-range comparison is implemented for verified daily E1a
+  PM2.5 and presents three parallel city-ranking scenarios with a 75%
+  period-coverage threshold. E2a timestamps remain preserved without
+  timezone conversion, and E2a remains separate until overlap and
+  aggregation decisions are made.

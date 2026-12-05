@@ -47,6 +47,7 @@ FROM php-base AS app
 WORKDIR /var/www/html
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 COPY --from=assets /var/www/html /var/www/html
+RUN chown -R www-data:www-data storage bootstrap/cache
 
 EXPOSE 8000
 

@@ -13,8 +13,8 @@ make up
 ```
 
 The first start builds the PHP/Node image, creates `.env` if it is missing,
-generates an application key, starts PostgreSQL and Redis, runs migrations
-and reference-data seeders, then starts the web app, queue worker, and
+generates an application key, starts PostgreSQL and Redis, runs migrations,
+reference-data and station-metadata seeders, then starts the web app, queue worker, and
 scheduler in the background. Open <http://localhost:8000>. Later starts reuse
 the containers and persisted database/Redis volumes.
 
@@ -53,7 +53,7 @@ Use Railway CLI 5.42.1 or newer and review the plan before applying it. Set a
 production `APP_KEY` on the `web` service before opening the app; generate
 one with `php artisan key:generate --show`. Configure the app's public domain
 in Railway after the first service is created. The IaC pre-deploy step runs
-migrations and the idempotent reference-data seeder before the web deployment
+migrations and idempotent reference-data seeders before the web deployment
 becomes active.
 
 After the repository is connected, Railway can automatically deploy commits
@@ -94,3 +94,20 @@ the EEA job timeout of 1,800 seconds, so a slow run is not reserved by another
 worker while still executing.
 
 Configure `EEA_BASE_URL` and `EEA_DOWNLOAD_HOST_SUFFIX` in `.env` when needed. Dataset identifiers are stored in the seeded reference data.
+
+## Historical city comparison
+
+Choose an inclusive date range on the home page to compare all 17 Bulgarian
+reference cities using locally stored EEA E1a daily PM2.5 data. The page shows
+three separate winners: urban stations; urban, suburban, and unclassified
+stations; and all available stations including rural-nearcity. Each day,
+selected stations have equal weight in the city's daily mean; the period mean
+is the average of available daily city values. Coverage counts days with at
+least one qualifying station against every calendar day in the selected
+period. A city needs 75% coverage to qualify. Cities without enough data
+remain visible as unavailable, and each scenario has its own winner.
+
+Only rows with `Validity = 1` and `Verification = 1` participate. Varna's
+station category remains unknown; its measurements are included in the latter
+two scenarios and its metadata limitations are disclosed. E2a hourly records
+are not used in this comparison.

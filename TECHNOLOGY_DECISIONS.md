@@ -524,7 +524,17 @@ for missing source coverage.
 
 ## 13. Decisions still open
 
-Do not hard-code these until they are explicitly decided and tested:
+The initial city-comparison methodology was approved on 2026-12-05 and is
+documented in section 10 and `CODEX_CONTEXT.md`. For the first version,
+the comparison uses verified E1a daily PM2.5 values, requires both
+quality flags to equal 1, and reports three independent scenarios:
+urban only; urban, suburban, and unclassified stations; and all stations.
+Station values have equal weight within each day, coverage uses the full
+inclusive calendar-day period, and 75% is the project threshold for a
+city to qualify. Each scenario has its own winner. These are project
+rules, not EEA standards.
+
+The following decisions remain open:
 
 1.  Railway production region, plan, custom domain, and GitHub branch protection.
 2.  Whether AWS S3 or another S3-compatible provider will be used in
@@ -537,9 +547,7 @@ Do not hard-code these until they are explicitly decided and tested:
 7.  Which historical aggregates remain in PostgreSQL and for how long.
 8.  How users are informed when raw data must be restored from a cold
     archive.
-9.  Final city aggregation, station eligibility, and data-coverage
-    thresholds.
-10. E2a hourly-to-daily aggregation, timezone conversion, and overlap
+9.  E2a hourly-to-daily aggregation, timezone conversion, and overlap
     with E1a before using E2a in rankings.
 
 ## 14. Short interview explanation

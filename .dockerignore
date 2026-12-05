@@ -9,5 +9,9 @@ DataSourceAnalysis/
 node_modules/
 public/hot
 storage/logs/*.log
+storage/framework/cache/data/*
+storage/framework/sessions/*
+storage/framework/views/*.php
+bootstrap/cache/*.php
 tests/_output/
 vendor/

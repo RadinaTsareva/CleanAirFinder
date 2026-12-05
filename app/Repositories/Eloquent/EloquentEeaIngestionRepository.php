@@ -94,16 +94,33 @@ final class EloquentEeaIngestionRepository implements EeaIngestionRepository
 
     public function upsertSamplingPoint(int $sourceId, int $cityId, string $externalId): int
     {
+        $stationId = null;
+
+        if (preg_match('/^SPO-([^_]+)/', $externalId, $matches) === 1) {
+            $stationId = DB::table('air_quality_stations')
+                ->where('source_id', $sourceId)
+                ->where('eoi_code', $matches[1])
+                ->value('id');
+        }
+
+        $row = [
+            'source_id' => $sourceId,
+            'city_id' => $cityId,
+            'external_id' => $externalId,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ];
+        $updateColumns = ['city_id', 'updated_at'];
+
+        if ($stationId !== null) {
+            $row['station_id'] = $stationId;
+            $updateColumns[] = 'station_id';
+        }
+
         DB::table('sampling_points')->upsert(
-            [[
-                'source_id' => $sourceId,
-                'city_id' => $cityId,
-                'external_id' => $externalId,
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]],
+            [$row],
             ['source_id', 'external_id'],
-            ['city_id', 'updated_at'],
+            $updateColumns,
         );
 
         return (int) DB::table('sampling_points')
