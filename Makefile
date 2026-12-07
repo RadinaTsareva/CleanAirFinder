@@ -1,4 +1,4 @@
-.PHONY: help up setup down restart status logs app-logs worker-logs scheduler-logs shell sync-e1a sync-e2a
+.PHONY: help up setup down restart status logs app-logs worker-logs scheduler-logs shell sync-e1a sync-e2a test
 
 help: ## Show available commands
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -44,3 +44,6 @@ sync-e1a: ## Run a one-time E1a sync
 
 sync-e2a: ## Run a one-time E2a sync
 	docker compose exec app php artisan air-quality:sync-eea e2a
+
+test: ## Run the full test suite against an isolated, temporary PostgreSQL database
+	./scripts/run-tests.sh

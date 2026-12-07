@@ -96,6 +96,51 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  test-postgres:
+    image: postgres:17-alpine
+    profiles: [testing]
+    environment:
+      POSTGRES_DB: clean_air_finder_test
+      POSTGRES_USER: clean_air_finder_test
+      POSTGRES_PASSWORD: clean_air_finder_test_only
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+    restart: "no"
+
+  test-runner:
+    image: clean-air-finder:test
+    build:
+      context: .
+      dockerfile: Dockerfile
+    profiles: [testing]
+    command: ["sh", "-lc", "touch .env && php artisan test"]
+    environment:
+      APP_ENV: testing
+      APP_DEBUG: "true"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: pgsql
+      DB_URL: ""
+      DB_HOST: test-postgres
+      DB_PORT: 5432
+      DB_DATABASE: clean_air_finder_test
+      DB_USERNAME: clean_air_finder_test
+      DB_PASSWORD: clean_air_finder_test_only
+      DB_SSLMODE: disable
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      LOG_CHANNEL: stderr
+    depends_on:
+      test-postgres:
+        condition: service_healthy
+    restart: "no"
+
 volumes:
   postgres-data:
   redis-data:

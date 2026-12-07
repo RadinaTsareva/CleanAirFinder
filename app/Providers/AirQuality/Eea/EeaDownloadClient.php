@@ -4,12 +4,19 @@ namespace App\Providers\AirQuality\Eea;
 
 use App\DTOs\AirQuality\Eea\RemoteFileMetadata;
 use App\Providers\AirQuality\Contracts\EeaAirQualityProvider;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
+use Throwable;
 
 class EeaDownloadClient implements EeaAirQualityProvider
 {
+    private const RETRY_ATTEMPTS = 3;
+
+    private const RETRY_DELAY_MILLISECONDS = 500;
+
     public function discoverParquetUrls(string $city, int $datasetId): array
     {
         $response = $this->request()
@@ -72,7 +79,23 @@ class EeaDownloadClient implements EeaAirQualityProvider
     {
         return Http::timeout($timeout)
             ->connectTimeout(10)
-            ->retry(3, 500)
+            ->retry(
+                self::RETRY_ATTEMPTS,
+                self::RETRY_DELAY_MILLISECONDS,
+                static function (Throwable $exception): bool {
+                    if ($exception instanceof ConnectionException) {
+                        return true;
+                    }
+
+                    if (! $exception instanceof RequestException) {
+                        return false;
+                    }
+
+                    return $exception->response->serverError()
+                        || in_array($exception->response->status(), [408, 429], true);
+                },
+                false,
+            )
             ->withUserAgent('CleanAirFinder/0.1 (EEA data ingestion)');
     }
 }

@@ -68,6 +68,8 @@ project/template after the first project exists.
 
 The EEA API client discovers Parquet file URLs, downloads new files, validates their Parquet signature, verifies archive checksums, and records provenance. The flow-php/parquet library processes rows in batches into `measurements` (PHP 8.3–8.5 with ext-bcmath and ext-zlib). All rows and source quality flags are stored; `quality_eligible` indicates rows that pass the project rules: `Validity = 1`, `Verification = 1`, PM2.5, expected unit and dataset aggregation, and a matching sampling point. Files and measurements retain their E1a/E2a dataset provenance.
 
+Transient connection errors, HTTP 408, 429, and 5xx responses are retried up to three attempts. Other HTTP errors are handled as terminal responses.
+
 E1a is checked daily; E2a is checked hourly. E2a timestamps are stored as given by the source with no timezone conversion. E1a and E2a are not combined into one ranking until hourly-to-daily aggregation, timezone handling, and overlap rules are decided.
 
 Run a manual sync:
@@ -94,6 +96,22 @@ the EEA job timeout of 1,800 seconds, so a slow run is not reserved by another
 worker while still executing.
 
 Configure `EEA_BASE_URL` and `EEA_DOWNLOAD_HOST_SUFFIX` in `.env` when needed. Dataset identifiers are stored in the seeded reference data.
+
+## Tests
+
+Run the complete suite against a temporary PostgreSQL database with:
+
+```sh
+make test
+```
+
+The test command uses its own Compose project and a throwaway PostgreSQL
+container with no persistent volume. It does not connect to the local
+development database or use the application's `.env` credentials. The
+container is removed after the test run. For a quick local-only run,
+`php artisan test --testsuite=Unit` uses the in-memory SQLite connection
+configured in `phpunit.xml`. Feature and repository integration tests
+require PostgreSQL and should be run with `make test`.
 
 ## Historical city comparison
 
