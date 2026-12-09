@@ -38,8 +38,9 @@ Railway is the selected initial application hosting platform. The initial
 Railway topology uses the web app, PostgreSQL, Redis, queue worker, and
 Laravel scheduler as separate services. The repository's
 `.railway/railway.ts` is the project-level infrastructure definition;
-production commits are deployed from the connected `main` branch. This does
-not finalize the proposed S3 archive design or production retention policy.
+production commits are deployed from the connected `main` branch. Railway
+Storage Bucket is selected for the initial S3-compatible raw-file archive;
+this does not finalize the PostgreSQL retention/deletion policy.
 
 ## 3. Assignment constraints and product requirements
 
@@ -344,9 +345,13 @@ The following remain open:
 1. How the separately ingested E2a hourly records are converted into
    comparable daily values, timezone-handled, and reconciled with E1a before
    they are used in a ranking.
-2. The production archive provider/bucket, storage class, lifecycle policy,
-   and approved PostgreSQL deletion/retention action. The first implementation
-   reuses the existing deterministic source-file URI as its object key.
+2. The initial archive destination is the Railway Storage Bucket
+   `clean-air-finder-archive` in US West (California; region `sjc`),
+   configured through `.railway/railway.ts` and S3-compatible credentials.
+   Railway Buckets do not currently support
+   lifecycle configuration. The approved PostgreSQL deletion/retention action
+   remains open. The first implementation reuses the existing deterministic
+   source-file URI as its object key.
 
 ## 11. Database schema implemented
 
@@ -397,7 +402,7 @@ Preferred direction:
 - queued ingestion downloads source files, validates, normalizes, and stores records in idempotent file-row batches;
 - aggregate jobs update station/day and city/day summaries;
 - API/provider abstraction (e.g. `AirQualityProvider`) isolates EEA-specific retrieval from domain logic;
-- archive raw data older than 36 months to S3-compatible object storage, while keeping the required recent queryable history readily available;
+- archive raw data older than 36 months to the Railway S3-compatible Storage Bucket, while keeping the required recent queryable history readily available;
 - fast user queries read precomputed aggregates where possible.
 
 Do not build a second microservice unless justified. Do not fetch third-party data on every user query.
@@ -409,8 +414,8 @@ Do not build a second microservice unless justified. Do not fetch third-party da
    revision per filename.
 2. Resolve E2a timezone, hourly-to-daily aggregation, and E1a/E2a overlap
    rules before adding E2a to historical comparisons.
-3. Configure archive storage on Railway, review the dry-run candidate list,
-   then verify a production copy and its checksum. Do not delete PostgreSQL
+3. Review the Railway archive dry-run result, then verify a production copy
+   and its checksum. Do not delete PostgreSQL
    measurement rows or local source files until a retention policy is
    explicitly approved.
 4. Add comparison tests and inspect query performance as stored history

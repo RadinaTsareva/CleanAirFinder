@@ -36,10 +36,12 @@ Dockerfile. `.railway/railway.ts` defines this topology using Railway's current
 Infrastructure as Code interface. The old per-service `railway.json` /
 `railway.toml` configuration path is not used.
 
-This selects the initial app host, not the long-term raw-file archive. AWS S3
-remains a proposal for that separate concern. A Railway project must first be
-linked to the GitHub repository and provisioned; subsequent commits to the
-configured production branch can deploy automatically. A public Railway
+This selects the initial app host. Railway Storage Bucket is selected as the
+initial destination for the long-term raw-file archive; it provides an
+S3-compatible API, so Laravel's S3 filesystem adapter remains usable without
+an AWS account. A Railway project must first be linked to the GitHub
+repository and provisioned; subsequent commits to the configured production
+branch can deploy automatically. A public Railway
 Deploy button requires a Railway template created from the provisioned
 project.
 
@@ -87,7 +89,7 @@ not something that a different database or cloud platform can solve.
                 |                           |
                 v                           v
         PostgreSQL                    Object storage
-   recent raw measurements,          AWS S3 (production)
+   recent raw measurements,          Railway Bucket
    station metadata, aggregates      Parquet archive
                 |                           |
                 v                           |
@@ -102,8 +104,8 @@ not something that a different database or cloud platform can solve.
 Redis is an infrastructure component used for asynchronous work and
 caching; it is not the authoritative store for measurements. PostgreSQL
 remains the source of truth for application-queryable relational data.
-S3 stores archived files/objects and is not queried as if it were a
-relational database.
+The Railway Bucket stores archived files/objects through an S3-compatible
+API; it is not queried as if it were a relational database.
 
 The diagram is logical. Exact deployment topology, hosting services, and
 the final archive retrieval workflow remain to be implemented and
@@ -312,120 +314,53 @@ Official references: - Laravel queues:
 <https://laravel.com/docs/13.x/queues> - Redis overview:
 <https://redis.io/about/>
 
-## 8. Archive storage: AWS S3
+## 8. Archive storage: Railway Storage Bucket
 
-**Decision: use Amazon S3 as the proposed production object store for
-archived source data.**
+**Decision: use the Railway Storage Bucket as the initial production object
+store for archived source data.** It provides an S3-compatible API, so the
+application can use its existing Laravel S3 filesystem adapter without
+requiring AWS hosting or an AWS account.
 
-The assignment explicitly requires data older than 36 months to be
-archived. The EEA source provides Parquet files, which are suitable
-archive objects because they preserve the source's tabular data in a
-compact, portable format.
+The EEA source provides Parquet files, which preserve the source's tabular
+data in a compact, portable format. Object storage separates these files
+from the operational PostgreSQL database, while PostgreSQL retains
+query-ready measurements and aggregates.
 
-### Why S3 fits the archive requirement
+### Data placement
 
--   S3 is object storage designed to store and retrieve files/objects
-    rather than execute relational queries.
--   It separates archived raw files from the operational PostgreSQL
-    database.
--   It can store the original EEA Parquet files or normalized Parquet
-    archive files.
--   S3 Lifecycle policies can transition objects between storage classes
-    as they age.
--   The application can use an S3-compatible filesystem interface and
-    keep the archive provider behind configuration.
+| Data | Location | Reason |
+| --- | --- | --- |
+| Recent raw measurements | PostgreSQL | Filtering and historical queries |
+| Daily station aggregates | PostgreSQL | Period calculations |
+| Daily city aggregates | PostgreSQL | Ranking and result display |
+| Original EEA Parquet files older than 36 months | Railway Storage Bucket | Archive and reproducibility |
+| Ingestion metadata and archive references | PostgreSQL | Track what was ingested and where the archive is stored |
 
-Official references: - S3 storage classes:
-<https://docs.aws.amazon.com/AmazonS3/latest/userguide/storage-class-intro.html> -
-S3 Lifecycle:
-<https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lifecycle-mgmt.html>
+The exact PostgreSQL deletion/movement policy remains open. Keep at least the
+latest 12 months queryable. The current archive copies source files older
+than the rolling 36-month cutoff and keeps all source data in PostgreSQL and
+on local storage. Historical queries continue to use PostgreSQL aggregates;
+they do not restore archive objects for each request.
 
-### Proposed data placement
-
-A practical initial policy to validate:
-
-  -----------------------------------------------------------------------
-  Data                    Proposed location       Reason
-  ----------------------- ----------------------- -----------------------
-  Recent raw measurements PostgreSQL              Fast filtering and
-  (within the operational                         historical queries
-  window)                                         
-
-  Daily station           PostgreSQL              Fast period
-  aggregates                                      calculations
-
-  Daily city aggregates   PostgreSQL              Fast ranking and result
-                                                  display
-
-  Raw source files /      S3 as Parquet objects   Archive and
-  older raw data beyond                           reproducibility
-  36 months                                       
-
-  Ingestion metadata and  PostgreSQL              Track what was ingested
-  archive object                                  and where the archive
-  references                                      is stored
-  -----------------------------------------------------------------------
-
-The exact operational window and deletion/movement policy must be
-aligned with the assignment. Keep at least the latest 12 months
-queryable. A reasonable starting design is to keep a rolling 36-month
-raw-data window in PostgreSQL, archive older raw files to S3, and retain
-the compact daily aggregates needed for historical date-range results in
-PostgreSQL. This lets users query historical results without restoring a
-cold archive for every request.
-
-If a future correction or reprocessing requires old raw measurements,
-the ingestion/archive workflow can restore the relevant Parquet objects
-to a temporary processing area, reprocess them, and update the
-aggregates.
-
-### Important Glacier / cold archive caveat
-
-S3 Glacier Flexible Retrieval and S3 Glacier Deep Archive are archival
-storage classes, not instant query stores. Objects in those classes must
-be restored before they can be read. Therefore, do not place data needed
-for an immediate user request in a cold archive tier unless the
-application has an asynchronous restore workflow and clearly
-communicates the delay.
-
-A Lifecycle transition is not the same thing as a database query or a
-live mount. Keep query-ready aggregates separately in PostgreSQL.
-
-Reference:
-<https://docs.aws.amazon.com/AmazonS3/latest/userguide/lifecycle-transition-general-considerations.html>
+Railway Buckets currently do not support lifecycle configuration or cold
+storage classes. Keep query-ready aggregates separately in PostgreSQL, and
+do not delete source records until the archive and retention policy is
+explicitly approved. If later requirements need lifecycle rules or cold
+storage, evaluate another S3-compatible provider or an application-managed
+retention process as a separate decision.
 
 ### Why not Snowflake for archiving?
 
-Snowflake is not a simple replacement for an S3 bucket. It is an
-analytical data platform that manages data storage and compute for SQL
-analytics. The project needs durable file/object storage for older
-source data, not a separate analytical engine just to retain Parquet
-files.
-
-S3 is therefore the more direct fit for the archive requirement.
-Snowflake could be layered on top of S3 or used as an analytical
-warehouse in a future architecture, but it is not needed now.
-
-### Why AWS S3 rather than committing to the whole AWS platform?
-
-Only S3 is selected in this document as the proposed archive service.
-Railway is selected for initial app hosting. We are not committing at this
-stage to a broader AWS compute architecture such as EC2, ECS, EKS, RDS, or
-Lambda.
-
-This keeps the storage decision independent from the future
-compute/deployment decision.
+Snowflake is an analytical data platform, not a simple replacement for an
+object-storage bucket. The project needs durable file storage for older
+source data, not a separate analytical engine just to retain Parquet files.
 
 ### Local development
 
-For local development, the application can use a local S3-compatible
-service such as MinIO, or a filesystem-based test disk. Production
-configuration can point to AWS S3.
-
-This keeps local development reproducible and avoids requiring AWS
-credentials for every developer/test run. The exact local service is a
-proposed choice and should be validated with the selected Laravel
-filesystem adapter and integration tests.
+For local development, the application can use a filesystem-based test disk
+or a local S3-compatible service such as MinIO. Production configuration
+points to the Railway Bucket. This avoids requiring production credentials
+for every developer or test run.
 
 ## 9. File format: Parquet for archive; relational rows for application queries
 
@@ -442,9 +377,21 @@ job; 2. validate its schema and provenance; 3. normalize records into
 PostgreSQL; 4. calculate station/day and city/day aggregates; 5. archive
 source files and older raw data according to the retention policy.
 
-A later optimization may store normalized historical partitions as
-Parquet in S3, but the canonical archive format and object naming
-convention should be finalized during implementation.
+The current archive stores original EEA Parquet files in the Railway
+Storage Bucket using the deterministic source-file URI already recorded in
+the database. Storing normalized historical partitions in Parquet can be
+considered later as a separate optimization.
+
+### Railway Bucket archive configuration — 9 December 2026
+
+**Decision: use the Railway Storage Bucket `clean-air-finder-archive` in
+US West (California; Railway bucket region `sjc`) as the initial production
+archive destination.** The application uses its
+existing S3-compatible filesystem adapter and credentials are referenced from
+the bucket into the `worker` service in `.railway/railway.ts`. The bucket is
+private. Railway Bucket lifecycle configuration is not currently supported;
+archive objects therefore remain until an explicit future retention process
+is approved and implemented.
 
 ### Copy-only archive implementation — 9 December 2026
 
@@ -459,10 +406,11 @@ The copy is verified by size and SHA-256 and recorded in `source_files` and
 `archive_runs`. If Railway's local worker file is absent, the implementation
 can download from its stored EEA URL into a temporary file, verify it, and
 then upload it. The default command is a dry run; execution and monthly queue
-scheduling require `AIR_QUALITY_ARCHIVE_ENABLED=true`. The first phase keeps
-any existing local Parquet source and all PostgreSQL measurement rows. It
-does not decide the eventual PostgreSQL retention policy, bucket lifecycle,
-or storage class.
+scheduling require `AIR_QUALITY_ARCHIVE_ENABLED=true`. The Railway IaC keeps
+archival disabled by default until the production dry run is reviewed. The
+first phase keeps any existing local Parquet source and all PostgreSQL measurement rows. It
+does not decide the eventual PostgreSQL retention policy or deletion of
+source data.
 
 ## 10. Containers and local environment: Docker Compose
 
@@ -561,17 +509,14 @@ rules, not EEA standards.
 The following decisions remain open:
 
 1.  Railway production region, plan, custom domain, and GitHub branch protection.
-2.  Whether AWS S3 or another S3-compatible provider will be used in
-    production.
-3.  Local object storage choice (MinIO versus filesystem test disk).
-4.  Exact S3 storage class and Lifecycle transition age.
-5.  Exact archive object layout and Parquet partitioning scheme.
-6.  Whether raw records older than 36 months are removed from PostgreSQL
+2.  Local object storage choice (MinIO versus filesystem test disk).
+3.  Whether a future external object store is needed for lifecycle policies or cold storage.
+4.  Whether raw records older than 36 months are removed from PostgreSQL
     after successful archive verification.
-7.  Which historical aggregates remain in PostgreSQL and for how long.
-8.  How users are informed when raw data must be restored from a cold
-    archive.
-9.  E2a hourly-to-daily aggregation, timezone conversion, and overlap
+5.  Which historical aggregates remain in PostgreSQL and for how long.
+6.  How users are informed if archived raw data needs to be retrieved from
+    object storage.
+7.  E2a hourly-to-daily aggregation, timezone conversion, and overlap
     with E1a before using E2a in rankings.
 
 ## 14. Short interview explanation

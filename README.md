@@ -39,8 +39,10 @@ in `.railway/railway.ts` defines the web app, PostgreSQL, Redis, queue worker,
 and Laravel scheduler. It uses the repository's `main` branch for all three
 application services.
 
-For the first deployment, connect Railway to the GitHub repository and apply
-the infrastructure configuration with the Railway CLI:
+For the first deployment, use Node.js 22.6 or newer with the Railway CLI.
+The CLI's IaC evaluator uses Node's `--experimental-strip-types` option, which
+is not available in the Node 20.16 runtime. Connect Railway to the GitHub
+repository and apply the infrastructure configuration with the Railway CLI:
 
 ```sh
 railway login

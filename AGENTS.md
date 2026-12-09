@@ -71,8 +71,8 @@ The current preferred baseline is:
                           download service        measurements and
                                                   metadata
 
-  Archive                 AWS S3 (proposed)       Long-term storage of
-                                                  older raw Parquet data
+  Archive                 Railway Bucket         Long-term storage of
+                          (S3-compatible)         older raw Parquet data
 
   Exploration             Python, pandas, pyarrow Discovery and one-off
                                                   analysis only; not a
@@ -81,9 +81,11 @@ The current preferred baseline is:
 
 Treat this as the agreed direction, not permission to introduce
 additional infrastructure. Railway is the selected initial production
-hosting platform. AWS S3 remains a proposal for long-term raw-data
-archiving; it is separate from application hosting. Local S3-compatible
-storage (for example MinIO) is a proposal, not a confirmed requirement.
+hosting platform. Railway Storage Bucket is the selected initial archive
+destination and exposes an S3-compatible API. Bucket lifecycle policies
+are not currently supported, and the PostgreSQL deletion/retention policy
+remains undecided. Local S3-compatible storage (for example MinIO) is a
+proposal, not a confirmed requirement.
 
 Do not introduce React, a separate Python service, Kafka, Kubernetes,
 Snowflake, Elasticsearch or another database unless a concrete
@@ -155,7 +157,7 @@ Scheduled Archive Job
 Archive Service
     |
     +--> Read eligible raw records/files through repository
-    +--> Write archive object to S3
+    +--> Write archive object to Railway Bucket (S3-compatible API)
     +--> Verify uploaded object
     +--> Mark archive state / apply approved retention action
 ```
@@ -585,10 +587,9 @@ object. 4. Verify the upload (for example, checksum, size and successful
 read/metadata check). 5. Persist archive metadata/status. 6. Only then
 apply the approved source-data deletion/retention action.
 
-Do not assume a particular S3 storage class or Glacier restore workflow
-without an explicit decision. Do not delete raw data until the archive
-is verified and the retention policy has been approved. Keep historical
-aggregates queryable.
+Railway Buckets currently provide no lifecycle rules or cold storage
+classes. Do not delete raw data until the archive is verified and the
+retention policy has been approved. Keep historical aggregates queryable.
 
 ## 10. Git and change safety
 
@@ -661,8 +662,9 @@ result (especially Sofia); - minimum daily completeness and minimum
 period coverage thresholds; - timezone conversion and daylight-saving
 handling; - treatment of missing days and invalid/unverified
 measurements; - exact PostgreSQL raw-data retention/deletion policy; -
-S3 bucket layout, storage class and lifecycle policy; - Railway production
-region, plan, custom domain and branch protection; - whether and how
+local object-storage choice; - whether a different provider is needed for
+lifecycle rules or cold storage; - Railway
+production plan, custom domain and branch protection; - whether and how
 supplementary sources are introduced.
 
 When a task depends on one of these decisions, identify the dependency

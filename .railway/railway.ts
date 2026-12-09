@@ -1,18 +1,24 @@
 import {
+    bucket,
     defineRailway,
     github,
     group,
     postgres,
     preserve,
     project,
+    ref,
     redis,
     service,
 } from "railway/iac";
 
 export default defineRailway(() => {
-    const source = github("RadinaTsareva/CleanAirFinder", { branch: "main" });
-    const database = postgres("postgres");
-    const cache = redis("redis");
+    const source = github("RadinaTsareva/CleanAirFinder", {
+        branch: "main",
+        checkSuites: true,
+    });
+    const database = postgres("Postgres");
+    const cache = redis("Redis");
+    const archive = bucket("clean-air-finder-archive", { region: "sjc" });
 
     const appEnvironment = {
         APP_NAME: "Clean Air Finder",
@@ -29,7 +35,7 @@ export default defineRailway(() => {
         LOG_CHANNEL: "stderr",
     };
 
-    const web = service("web", {
+    const web = service("CleanAirFinder", {
         source,
         start: "apache2-foreground",
         preDeploy: "php artisan migrate --force && php artisan db:seed --force",
@@ -41,22 +47,39 @@ export default defineRailway(() => {
         },
     });
 
-    const worker = service("worker", {
+    const worker = service("air-quality-worker", {
         source,
         start: "php artisan queue:work redis --queue=default --sleep=3 --tries=3 --timeout=1800",
-        env: appEnvironment,
+        env: {
+            ...appEnvironment,
+            APP_KEY: preserve(),
+            AWS_ACCESS_KEY_ID: ref(archive, "ACCESS_KEY_ID"),
+            AWS_SECRET_ACCESS_KEY: ref(archive, "SECRET_ACCESS_KEY"),
+            AWS_BUCKET: ref(archive, "BUCKET"),
+            AWS_DEFAULT_REGION: ref(archive, "REGION"),
+            AWS_ENDPOINT: ref(archive, "ENDPOINT"),
+            AWS_USE_PATH_STYLE_ENDPOINT: "false",
+            AIR_QUALITY_ARCHIVE_DISK: "s3",
+            AIR_QUALITY_ARCHIVE_ENABLED: "false",
+        },
     });
 
-    const scheduler = service("scheduler", {
+    const scheduler = service("air-quality-scheduler", {
         source,
         start: "php artisan schedule:work",
-        env: appEnvironment,
+        env: {
+            ...appEnvironment,
+            APP_KEY: preserve(),
+            AIR_QUALITY_ARCHIVE_DISK: "s3",
+            AIR_QUALITY_ARCHIVE_ENABLED: "false",
+        },
     });
 
-    return project("Clean Air Finder", {
+    return project("creative-connection", {
         resources: [
             group("Application", [web, worker, scheduler]),
             group("Data services", [database, cache]),
+            group("Storage", [archive]),
         ],
     });
 });
