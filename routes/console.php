@@ -1,5 +1,6 @@
 <?php
 
+use App\Jobs\ArchiveOldEeaSourceFilesJob;
 use App\Jobs\SyncEeaDatasetJob;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -17,4 +18,11 @@ Schedule::job(new SyncEeaDatasetJob('e1a'))
 Schedule::job(new SyncEeaDatasetJob('e2a'))
     ->name('sync-eea-e2a')
     ->hourly()
+    ->withoutOverlapping();
+
+Schedule::job(new ArchiveOldEeaSourceFilesJob)
+    ->name('archive-old-eea-files')
+    ->monthlyOn(1, '04:00')
+    ->timezone('Europe/Sofia')
+    ->when(fn (): bool => (bool) config('air_quality_archive.enabled'))
     ->withoutOverlapping();

@@ -3,6 +3,8 @@
 .env
 .env.backup
 .env.production
+/teenwolf-key
+/teenwolf-key.pub
 .phpactor.json
 .phpunit.result.cache
 /.codex

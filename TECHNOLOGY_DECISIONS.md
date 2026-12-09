@@ -446,6 +446,24 @@ A later optimization may store normalized historical partitions as
 Parquet in S3, but the canonical archive format and object naming
 convention should be finalized during implementation.
 
+### Copy-only archive implementation — 9 December 2026
+
+The first implementation archives original processed EEA Parquet files. A
+file qualifies only when every stored measurement row has a date and the
+latest date is before the rolling 36-month cutoff. Files that cross the cutoff
+or contain rows without a parsed date are excluded. The initial object key
+reuses the existing deterministic local `archive_uri` (dataset, SHA-256,
+filename) and remains easy to change before production archival begins.
+
+The copy is verified by size and SHA-256 and recorded in `source_files` and
+`archive_runs`. If Railway's local worker file is absent, the implementation
+can download from its stored EEA URL into a temporary file, verify it, and
+then upload it. The default command is a dry run; execution and monthly queue
+scheduling require `AIR_QUALITY_ARCHIVE_ENABLED=true`. The first phase keeps
+any existing local Parquet source and all PostgreSQL measurement rows. It
+does not decide the eventual PostgreSQL retention policy, bucket lifecycle,
+or storage class.
+
 ## 10. Containers and local environment: Docker Compose
 
 **Decision: use Docker Compose for local development and repeatable

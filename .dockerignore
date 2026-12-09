@@ -1,6 +1,8 @@
 .env
 .env.*
 !.env.example
+/teenwolf-key
+/teenwolf-key.pub
 .git
 .idea
 .phpunit.cache

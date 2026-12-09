@@ -58,9 +58,17 @@ The assignment expects:
 - README documentation of architecture, sources, assumptions, trade-offs, and future work;
 - a deployed application.
 
-The 36-month archive workflow has not yet been finalized. The initial
-city-comparison methodology was approved on 2026-12-05 and is documented
-in section 10.
+The 36-month archive workflow has a copy-only first phase in the application:
+it selects complete processed EEA files whose measurements are wholly older
+than the cutoff, copies them to a configurable object-storage disk, verifies
+size and SHA-256, and records each run and file status. Execution and monthly
+scheduling are disabled by default until production storage is configured.
+If the Railway worker's local file is absent, it can re-download from the
+recorded EEA URL into a temporary file before verifying and archiving it.
+Existing local source files and PostgreSQL measurements are retained. The
+final provider, lifecycle policy, and PostgreSQL deletion/retention action
+remain open. The initial city-comparison methodology was approved on
+2026-12-05 and is documented in section 10.
 
 ## 4. EEA investigation — selected source
 
@@ -336,8 +344,9 @@ The following remain open:
 1. How the separately ingested E2a hourly records are converted into
    comparable daily values, timezone-handled, and reconciled with E1a before
    they are used in a ranking.
-2. The archive bucket layout, storage class, lifecycle policy, and approved
-   deletion/retention action.
+2. The production archive provider/bucket, storage class, lifecycle policy,
+   and approved PostgreSQL deletion/retention action. The first implementation
+   reuses the existing deterministic source-file URI as its object key.
 
 ## 11. Database schema implemented
 
@@ -400,9 +409,10 @@ Do not build a second microservice unless justified. Do not fetch third-party da
    revision per filename.
 2. Resolve E2a timezone, hourly-to-daily aggregation, and E1a/E2a overlap
    rules before adding E2a to historical comparisons.
-3. Implement and verify the 36-month raw-data archive workflow without
-   deleting source data before archive verification and an approved
-   retention policy.
+3. Configure archive storage on Railway, review the dry-run candidate list,
+   then verify a production copy and its checksum. Do not delete PostgreSQL
+   measurement rows or local source files until a retention policy is
+   explicitly approved.
 4. Add comparison tests and inspect query performance as stored history
    grows.
 

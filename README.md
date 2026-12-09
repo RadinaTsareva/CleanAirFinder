@@ -119,6 +119,44 @@ container is removed after the test run. For a quick local-only run,
 configured in `phpunit.xml`. Feature and repository integration tests
 require PostgreSQL and should be run with `make test`.
 
+## Raw EEA file archive
+
+The first archive phase copies original processed EEA Parquet files to the
+configured Laravel archive disk (S3 by default). A file is eligible only
+when it has measurements, every row has a parsed measurement date, and its
+latest measurement date is earlier than the 36-month cutoff. Files crossing
+the cutoff or containing undated rows are left out for review.
+
+Preview candidates without copying anything:
+
+```sh
+php artisan air-quality:archive-eea
+```
+
+To execute a copy, configure the archive disk and credentials, set
+`AIR_QUALITY_ARCHIVE_ENABLED=true`, then run:
+
+```sh
+php artisan air-quality:archive-eea --execute
+```
+
+On Railway, set `AIR_QUALITY_ARCHIVE_ENABLED=true` on both the `scheduler`
+and `worker` services. On the `worker`, configure
+`AIR_QUALITY_ARCHIVE_DISK=s3`, `AWS_BUCKET`, `AWS_DEFAULT_REGION`,
+`AWS_ACCESS_KEY_ID`, and `AWS_SECRET_ACCESS_KEY`. Keep credentials in Railway
+variables, never in the repository. When enabled, the scheduler queues this
+operation monthly on the first day at 04:00 Europe/Sofia. Each run is recorded
+in `archive_runs`; each source file records its archive status, remote object
+key, verification time, attempt count, and last error.
+
+The initial object key reuses the source file's deterministic `archive_uri`
+(dataset, SHA-256, filename). Uploads are verified against the stored size and
+SHA-256. If Railway's ephemeral worker filesystem no longer has the local
+file, the archiver downloads it from the stored EEA URL to a temporary file
+and verifies it before upload. This first phase keeps any existing local
+Parquet file and every PostgreSQL measurement row; database retention/deletion
+and S3 lifecycle settings remain open decisions.
+
 ## Historical city comparison
 
 Choose an inclusive date range on the home page to compare all 17 Bulgarian
