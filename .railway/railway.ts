@@ -37,7 +37,7 @@ export default defineRailway(() => {
 
     const web = service("CleanAirFinder", {
         source,
-        start: "apache2-foreground",
+        start: "/usr/local/bin/railway-entrypoint apache2-foreground",
         preDeploy: "php artisan migrate --force && php artisan db:seed --force",
         healthcheck: "/up",
         healthcheckTimeout: 300,

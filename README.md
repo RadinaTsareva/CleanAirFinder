@@ -40,8 +40,9 @@ and Laravel scheduler. It uses the repository's `main` branch for all three
 application services.
 
 The PHP Apache image explicitly enables only `mpm_prefork`, which is required
-for mod_php. Both the Docker build and container startup check that no second
-Apache MPM is loaded.
+for mod_php. The Railway web Start Command invokes the container entrypoint
+so it sets the assigned port and checks that no second Apache MPM is loaded;
+the Docker build also checks the MPM configuration.
 
 For the first deployment, use Node.js 22.6 or newer with the Railway CLI.
 The CLI's IaC evaluator uses Node's `--experimental-strip-types` option, which
