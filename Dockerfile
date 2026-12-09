@@ -14,7 +14,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         zip \
     && pecl install redis \
     && docker-php-ext-enable redis \
-    && a2enmod rewrite headers \
+    && for module_file in /etc/apache2/mods-enabled/mpm_*.load; do \
+        [ -e "$module_file" ] || continue; \
+        module="${module_file##*/}"; \
+        module="${module%.load}"; \
+        [ "$module" = "mpm_prefork" ] || a2dismod "$module"; \
+    done \
+    && a2enmod mpm_prefork rewrite headers \
+    && apache2ctl -M | awk '$1 ~ /^mpm_.*_module$/ { count++; if ($1 != "mpm_prefork_module") exit 1 } END { if (count != 1) exit 1 }' \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
