@@ -64,6 +64,12 @@ continue processing jobs in the background. Railway's IaC configuration does
 not publish a Deploy button by itself; that button is created from a Railway
 project/template after the first project exists.
 
+GitHub Actions runs the full PostgreSQL-backed test suite on every push to
+`main` using `make test`. It starts a temporary test database and does not use
+production credentials. Railway's automatic deployment and this workflow are
+triggered independently by the push; the workflow reports the test result but
+does not block a Railway deployment that has already started.
+
 ## EEA source ingestion
 
 The EEA API client discovers Parquet file URLs, downloads new files, validates their Parquet signature, verifies archive checksums, and records provenance. The flow-php/parquet library processes rows in batches into `measurements` (PHP 8.3–8.5 with ext-bcmath and ext-zlib). All rows and source quality flags are stored; `quality_eligible` indicates rows that pass the project rules: `Validity = 1`, `Verification = 1`, PM2.5, expected unit and dataset aggregation, and a matching sampling point. Files and measurements retain their E1a/E2a dataset provenance.

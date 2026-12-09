@@ -43,6 +43,12 @@ configured production branch can deploy automatically. A public Railway
 Deploy button requires a Railway template created from the provisioned
 project.
 
+GitHub Actions runs `make test` on every push to `main`, using the isolated
+PostgreSQL test stack. Railway remains responsible for continuous deployment
+from `main`; no separate Railway deployment job or GitHub deployment secret
+is maintained. The two systems are triggered independently, so this simple
+setup reports CI failures but does not gate Railway's automatic deployment.
+
 ## 2. Requirements driving the architecture
 
 The assignment requires the application to:
