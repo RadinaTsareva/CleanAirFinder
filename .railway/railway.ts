@@ -60,7 +60,7 @@ export default defineRailway(() => {
             AWS_ENDPOINT: ref(archive, "ENDPOINT"),
             AWS_USE_PATH_STYLE_ENDPOINT: "false",
             AIR_QUALITY_ARCHIVE_DISK: "s3",
-            AIR_QUALITY_ARCHIVE_ENABLED: "false",
+            AIR_QUALITY_ARCHIVE_ENABLED: "true",
         },
     });
 
@@ -71,7 +71,7 @@ export default defineRailway(() => {
             ...appEnvironment,
             APP_KEY: preserve(),
             AIR_QUALITY_ARCHIVE_DISK: "s3",
-            AIR_QUALITY_ARCHIVE_ENABLED: "false",
+            AIR_QUALITY_ARCHIVE_ENABLED: "true",
         },
     });
 

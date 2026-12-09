@@ -348,6 +348,11 @@ The following remain open:
 2. The initial archive destination is the Railway Storage Bucket
    `clean-air-finder-archive` in US West (California; region `sjc`),
    configured through `.railway/railway.ts` and S3-compatible credentials.
+   The Railway IaC now enables the copy-only archive workflow for the
+   scheduler and worker. Applying the IaC change is required before this is
+   active in production. The scheduler queues the job monthly; it copies and
+   verifies eligible files but does not delete source files or measurement
+   rows.
    Railway Buckets do not currently support
    lifecycle configuration. The approved PostgreSQL deletion/retention action
    remains open. The first implementation reuses the existing deterministic
