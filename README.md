@@ -128,11 +128,14 @@ require PostgreSQL and should be run with `make test`.
 
 ## Raw EEA file archive
 
-The first archive phase copies original processed EEA Parquet files to the
-configured Laravel archive disk (S3 by default). A file is eligible only
-when it has measurements, every row has a parsed measurement date, and its
-latest measurement date is earlier than the 36-month cutoff. Files crossing
-the cutoff or containing undated rows are left out for review.
+The archive process copies each original processed EEA Parquet file that
+contains at least one dated measurement older than the rolling 36-month
+cutoff to the configured Laravel archive disk (S3 by default). It verifies
+the archived object's size and SHA-256 before deleting any database rows.
+Only rows with a parsed measurement date before the cutoff are deleted; newer
+rows in a file that crosses the cutoff and undated rows remain in PostgreSQL.
+The source-file metadata remains in the database, and the original Parquet
+file is retained locally as well as in the bucket.
 
 Preview candidates without copying anything:
 
@@ -154,15 +157,27 @@ and `worker` services. On the `worker`, configure
 variables, never in the repository. When enabled, the scheduler queues this
 operation monthly on the first day at 04:00 Europe/Sofia. Each run is recorded
 in `archive_runs`; each source file records its archive status, remote object
-key, verification time, attempt count, and last error.
+key, verification time, attempt count, last error, and measurement purge and
+restore state. The run records how many measurement rows were deleted.
 
 The initial object key reuses the source file's deterministic `archive_uri`
 (dataset, SHA-256, filename). Uploads are verified against the stored size and
 SHA-256. If Railway's ephemeral worker filesystem no longer has the local
 file, the archiver downloads it from the stored EEA URL to a temporary file
-and verifies it before upload. This first phase keeps any existing local
-Parquet file and every PostgreSQL measurement row; database retention/deletion
-and S3 lifecycle settings remain open decisions.
+and verifies it before upload. A file fully purged from PostgreSQL is excluded
+from comparison queries until restored. The bucket copy is never deleted by
+the retention job.
+
+Restore a verified archived file by its `source_files.id`:
+
+```sh
+php artisan air-quality:restore-eea 123
+```
+
+The restore command verifies the bucket object's size and SHA-256, parses the
+Parquet file in batches, and idempotently upserts its rows. It re-enables the
+file for comparison only after the restored row count matches the recorded
+source row count. The bucket object is retained.
 
 ## Historical city comparison
 

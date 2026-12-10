@@ -15,6 +15,12 @@ interface ArchiveRepository
 
     public function markSourceFileArchiveFailed(int $sourceFileId, string $error): void;
 
+    public function getArchivedSourceFile(int $sourceFileId): ?ArchivableSourceFile;
+
+    public function purgeOldMeasurements(int $sourceFileId, string $cutoffDate): int;
+
+    public function markMeasurementsRestored(int $sourceFileId): void;
+
     /** @param list<string> $errors */
     public function finishRun(
         int $runId,
@@ -23,6 +29,7 @@ interface ArchiveRepository
         int $filesArchived,
         int $filesFailed,
         int $bytesArchived,
+        int $measurementRowsDeleted,
         array $errors,
     ): void;
 }

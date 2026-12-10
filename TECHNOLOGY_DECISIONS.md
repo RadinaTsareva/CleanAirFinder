@@ -336,16 +336,19 @@ query-ready measurements and aggregates.
 | Original EEA Parquet files older than 36 months | Railway Storage Bucket | Archive and reproducibility |
 | Ingestion metadata and archive references | PostgreSQL | Track what was ingested and where the archive is stored |
 
-The exact PostgreSQL deletion/movement policy remains open. Keep at least the
-latest 12 months queryable. The current archive copies source files older
-than the rolling 36-month cutoff and keeps all source data in PostgreSQL and
-on local storage. Historical queries continue to use PostgreSQL aggregates;
-they do not restore archive objects for each request.
+Keep the latest 12 months queryable. The retention workflow copies each
+source file containing measurements older than the rolling 36-month cutoff
+to the Railway Bucket, verifies its size and SHA-256, then deletes only
+measurement rows older than the cutoff from PostgreSQL. Newer and undated
+rows in mixed-age files remain in PostgreSQL. Source-file metadata records
+the purge state, and an explicit restore command can load a verified bucket
+copy back into PostgreSQL when needed. Local Parquet files and bucket objects
+are retained.
 
 Railway Buckets currently do not support lifecycle configuration or cold
 storage classes. Keep query-ready aggregates separately in PostgreSQL, and
-do not delete source records until the archive and retention policy is
-explicitly approved. If later requirements need lifecycle rules or cold
+delete old measurement rows only after verifying the corresponding bucket
+object. If later requirements need lifecycle rules or cold
 storage, evaluate another S3-compatible provider or an application-managed
 retention process as a separate decision.
 
@@ -390,27 +393,27 @@ archive destination.** The application uses its
 existing S3-compatible filesystem adapter and credentials are referenced from
 the bucket into the `worker` service in `.railway/railway.ts`. The bucket is
 private. Railway Bucket lifecycle configuration is not currently supported;
-archive objects therefore remain until an explicit future retention process
-is approved and implemented.
+the application retains archived objects and does not delete them.
 
-### Copy-only archive implementation — 9 December 2026
+### Verified archive and database retention — 10 December 2026
 
-The first implementation archives original processed EEA Parquet files. A
-file qualifies only when every stored measurement row has a date and the
-latest date is before the rolling 36-month cutoff. Files that cross the cutoff
-or contain rows without a parsed date are excluded. The initial object key
-reuses the existing deterministic local `archive_uri` (dataset, SHA-256,
-filename) and remains easy to change before production archival begins.
+The implementation archives original processed EEA Parquet files. A file
+qualifies when at least one dated measurement is before the rolling 36-month
+cutoff. The entire original file is copied using its deterministic
+`archive_uri` (dataset, SHA-256, filename). Only after the remote object's
+size and SHA-256 have been verified are old dated measurement rows deleted.
+Rows at or after the cutoff and rows with no parsed date remain in PostgreSQL.
+Local Parquet files and bucket objects are retained.
 
-The copy is verified by size and SHA-256 and recorded in `source_files` and
-`archive_runs`. If Railway's local worker file is absent, the implementation
-can download from its stored EEA URL into a temporary file, verify it, and
-then upload it. The default command is a dry run; execution and monthly queue
-scheduling require `AIR_QUALITY_ARCHIVE_ENABLED=true`. The Railway IaC keeps
-archival disabled by default until the production dry run is reviewed. The
-first phase keeps any existing local Parquet source and all PostgreSQL measurement rows. It
-does not decide the eventual PostgreSQL retention policy or deletion of
-source data.
+Archive and purge state is recorded on `source_files`; each run records how
+many rows were deleted. A fully purged source file is excluded from
+comparison queries until restore completes. Restore uses the verified bucket
+object, checksum validation, bounded Parquet batches, and idempotent upserts
+keyed by source file and row index. Its original row count must match before
+the file is re-enabled. If Railway's local worker file is absent during
+archiving, it can download the stored EEA URL to a temporary file, verify it,
+and upload it. The default command is a dry run; execution and monthly queue
+scheduling require `AIR_QUALITY_ARCHIVE_ENABLED=true`.
 
 ## 10. Containers and local environment: Docker Compose
 

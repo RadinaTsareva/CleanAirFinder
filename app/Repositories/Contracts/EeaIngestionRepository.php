@@ -5,10 +5,13 @@ namespace App\Repositories\Contracts;
 use App\DTOs\AirQuality\Eea\IngestionContext;
 use App\DTOs\AirQuality\Eea\StoredSourceFile;
 use App\DTOs\AirQuality\Eea\SyncResult;
+use App\DTOs\AirQuality\Eea\SourceFileRestoreContext;
 
 interface EeaIngestionRepository
 {
     public function getContext(string $datasetCode): ?IngestionContext;
+
+    public function getRestoreContextForSourceFile(int $sourceFileId): ?SourceFileRestoreContext;
 
     public function startRun(int $sourceId, int $datasetId): int;
 

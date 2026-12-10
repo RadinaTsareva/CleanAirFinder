@@ -5,6 +5,7 @@ namespace App\Repositories\Eloquent;
 use App\DTOs\AirQuality\Eea\CityAlias;
 use App\DTOs\AirQuality\Eea\IngestionContext;
 use App\DTOs\AirQuality\Eea\StoredSourceFile;
+use App\DTOs\AirQuality\Eea\SourceFileRestoreContext;
 use App\DTOs\AirQuality\Eea\SyncResult;
 use App\Repositories\Contracts\EeaIngestionRepository;
 use Illuminate\Support\Facades\DB;
@@ -62,6 +63,53 @@ final class EloquentEeaIngestionRepository implements EeaIngestionRepository
             $pollutant->external_code,
             $pollutant->preferred_unit,
             $cities,
+        );
+    }
+
+    public function getRestoreContextForSourceFile(int $sourceFileId): ?SourceFileRestoreContext
+    {
+        $file = DB::table('source_files')
+            ->join('air_quality_datasets', 'air_quality_datasets.id', '=', 'source_files.dataset_id')
+            ->join('air_quality_sources', 'air_quality_sources.id', '=', 'air_quality_datasets.source_id')
+            ->where('source_files.id', $sourceFileId)
+            ->where('air_quality_sources.code', 'eea')
+            ->first([
+                'air_quality_sources.id as source_id',
+                'air_quality_datasets.code as dataset_code',
+                'source_files.filename',
+                'source_files.rows_seen',
+            ]);
+
+        if (! $file) {
+            return null;
+        }
+
+        $context = $this->getContext($file->dataset_code);
+
+        if (! $context) {
+            return null;
+        }
+
+        $expectedSamplingPoint = pathinfo($file->filename, PATHINFO_FILENAME);
+        $samplingPointCodes = [
+            explode('_', $expectedSamplingPoint, 2)[0],
+            $expectedSamplingPoint,
+        ];
+        $samplingPointId = DB::table('sampling_points')
+            ->where('source_id', $file->source_id)
+            ->whereIn('external_id', $samplingPointCodes)
+            ->orderByRaw('CASE WHEN external_id = ? THEN 0 ELSE 1 END', [$samplingPointCodes[0]])
+            ->value('id');
+
+        if ($samplingPointId === null) {
+            return null;
+        }
+
+        return new SourceFileRestoreContext(
+            $context,
+            (int) $samplingPointId,
+            $expectedSamplingPoint,
+            (int) $file->rows_seen,
         );
     }
 

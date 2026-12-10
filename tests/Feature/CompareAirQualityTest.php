@@ -22,7 +22,7 @@ class CompareAirQualityTest extends EeaDatabaseTestCase
         $varnaHourlyFile = $this->sourceFileId('e2a', 'varna-hourly.parquet');
 
         for ($day = 1; $day <= 4; $day++) {
-            $date = sprintf('2025-01-%02d', $day);
+            $date = sprintf('2026-06-%02d', $day);
             $this->addMeasurement($ruseFile, $rusePoint, $date, '10', $day);
             $this->addMeasurement($sofiaFile, $sofiaUrbanPoint, $date, '20', $day);
 
@@ -32,15 +32,15 @@ class CompareAirQualityTest extends EeaDatabaseTestCase
         }
 
         for ($day = 1; $day <= 4; $day++) {
-            $this->addMeasurement($sofiaFile, $sofiaRuralPoint, sprintf('2025-01-%02d', $day), '1', 10 + $day, [
+            $this->addMeasurement($sofiaFile, $sofiaRuralPoint, sprintf('2026-06-%02d', $day), '1', 10 + $day, [
                 'source_sampling_point' => 'BG/SPO-BG0070A_06001_100',
                 'source_record_id' => 'rural-'.$day,
             ]);
         }
 
         for ($hour = 0; $hour < 18; $hour++) {
-            $start = sprintf('2025-01-04 %02d:00:00', $hour);
-            $this->addMeasurement($varnaHourlyFile, $varnaPoint, '2025-01-04', '5', 100 + $hour, [
+            $start = sprintf('2026-06-04 %02d:00:00', $hour);
+            $this->addMeasurement($varnaHourlyFile, $varnaPoint, '2026-06-04', '5', 100 + $hour, [
                 'source_sampling_point' => 'BG/SPO-BG0075A_06001_100',
                 'source_start' => $start,
                 'source_end' => date('Y-m-d H:i:s', strtotime($start.' +1 hour')),
@@ -50,7 +50,7 @@ class CompareAirQualityTest extends EeaDatabaseTestCase
             ]);
         }
 
-        $response = $this->get('/compare?from=2025-01-01&to=2025-01-04');
+        $response = $this->get('/compare?from=2026-06-01&to=2026-06-04');
         $content = $response->getContent();
 
         $response->assertOk()
@@ -60,7 +60,7 @@ class CompareAirQualityTest extends EeaDatabaseTestCase
             ->assertSee('Русе')
             ->assertSee('Варна')
             ->assertSee('Няма данни')
-            ->assertSee('Период: 01.01.2025 – 04.01.2025')
+            ->assertSee('Период: 01.06.2026 – 04.06.2026')
             ->assertSee('4 календарни дни')
             ->assertSee('Включва оперативни E2a данни')
             ->assertSee('не счита за официално валидирани');
@@ -82,7 +82,7 @@ class CompareAirQualityTest extends EeaDatabaseTestCase
 
     public function test_it_rejects_a_reversed_date_range(): void
     {
-        $this->get('/compare?from=2025-01-05&to=2025-01-04')
+        $this->get('/compare?from=2026-12-05&to=2026-12-04')
             ->assertRedirect()
             ->assertSessionHasErrors(['to']);
     }
@@ -107,7 +107,7 @@ class CompareAirQualityTest extends EeaDatabaseTestCase
     {
         Http::preventStrayRequests();
 
-        $response = $this->get('/compare?from=2025-06-01&to=2025-06-30');
+        $response = $this->get('/compare?from=2026-06-01&to=2026-06-30');
         $comparison = $response->viewData('comparison');
 
         $response->assertOk()

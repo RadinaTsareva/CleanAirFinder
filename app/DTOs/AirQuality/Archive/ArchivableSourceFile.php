@@ -12,5 +12,7 @@ final readonly class ArchivableSourceFile
         public string $localArchiveUri,
         public string $sha256,
         public int $fileSizeBytes,
+        public int $oldMeasurementCount = 0,
+        public ?string $remoteArchiveUri = null,
     ) {}
 }

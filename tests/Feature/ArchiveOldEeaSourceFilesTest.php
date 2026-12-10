@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Providers\AirQuality\Contracts\EeaAirQualityProvider;
 use App\Repositories\Contracts\ArchiveRepository;
 use App\Services\AirQuality\Archive\ArchiveOldEeaSourceFilesService;
+use App\Services\AirQuality\Archive\RestoreArchivedEeaMeasurementsService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -34,7 +35,7 @@ final class ArchiveOldEeaSourceFilesTest extends EeaDatabaseTestCase
         parent::tearDown();
     }
 
-    public function test_it_selects_only_complete_processed_files_wholly_older_than_the_cutoff(): void
+    public function test_it_selects_files_with_old_dated_rows_including_mixed_age_files(): void
     {
         $samplingPointId = $this->samplingPointId('varna', 'BG0075A');
         $oldFile = $this->archiveCandidate('old.parquet');
@@ -56,8 +57,11 @@ final class ArchiveOldEeaSourceFilesTest extends EeaDatabaseTestCase
         $repository = app(ArchiveRepository::class);
         $files = $repository->getEligibleSourceFiles('2023-12-09', 0, 100);
 
-        $this->assertCount(1, $files);
+        $this->assertCount(2, $files);
         $this->assertSame($oldFile, $files[0]->id);
+        $this->assertSame(2, $files[0]->oldMeasurementCount);
+        $this->assertSame($mixedFile, $files[1]->id);
+        $this->assertSame(1, $files[1]->oldMeasurementCount);
     }
 
     public function test_dry_run_records_candidates_without_copying_or_changing_source_data(): void
@@ -77,7 +81,7 @@ final class ArchiveOldEeaSourceFilesTest extends EeaDatabaseTestCase
         Storage::disk('s3')->assertMissing($sourceUri);
     }
 
-    public function test_it_copies_and_verifies_the_file_and_preserves_postgres_and_local_copies(): void
+    public function test_it_verifies_the_archive_before_purging_old_rows_and_retains_both_files(): void
     {
         $fileId = $this->makeStoredOldFile('verified.parquet', '2023-12-08');
         $sourceFile = DB::table('source_files')->where('id', $fileId)->first();
@@ -90,9 +94,68 @@ final class ArchiveOldEeaSourceFilesTest extends EeaDatabaseTestCase
         $this->assertSame('archived', DB::table('source_files')->where('id', $fileId)->value('archive_status'));
         $this->assertSame($sourceFile->archive_uri, DB::table('source_files')->where('id', $fileId)->value('remote_archive_uri'));
         $this->assertNotNull(DB::table('source_files')->where('id', $fileId)->value('archive_verified_at'));
-        $this->assertSame(1, (int) DB::table('measurements')->where('source_file_id', $fileId)->count());
+        $this->assertSame(1, $result->measurementRowsDeleted);
+        $this->assertSame(1, (int) DB::table('archive_runs')->where('id', $result->runId)->value('measurement_rows_deleted'));
+        $this->assertSame(0, (int) DB::table('measurements')->where('source_file_id', $fileId)->count());
+        $this->assertFalse((bool) DB::table('source_files')->where('id', $fileId)->value('measurements_available'));
+        $this->assertNotNull(DB::table('source_files')->where('id', $fileId)->value('measurements_purged_at'));
         Storage::disk('local')->assertExists($sourceFile->archive_uri);
         Storage::disk('s3')->assertExists($sourceFile->archive_uri);
+    }
+
+    public function test_it_keeps_recent_rows_from_a_mixed_age_file(): void
+    {
+        $fileId = $this->archiveCandidate('mixed-retention.parquet');
+        $samplingPointId = $this->samplingPointId('varna', 'BG0075A');
+        $this->addMeasurement($fileId, $samplingPointId, '2023-12-08', '10.0', 0);
+        $this->addMeasurement($fileId, $samplingPointId, '2023-12-10', '11.0', 1);
+
+        $sourceFile = DB::table('source_files')->where('id', $fileId)->first();
+        $contents = 'mixed-age Parquet fixture';
+        Storage::disk('local')->put($sourceFile->archive_uri, $contents);
+        DB::table('source_files')->where('id', $fileId)->update([
+            'sha256' => hash('sha256', $contents),
+            'file_size_bytes' => strlen($contents),
+        ]);
+
+        $result = app(ArchiveOldEeaSourceFilesService::class)->run(true);
+
+        $this->assertSame(1, $result->measurementRowsDeleted);
+        $this->assertSame(['2023-12-10'], DB::table('measurements')
+            ->where('source_file_id', $fileId)
+            ->pluck('measurement_date')
+            ->all());
+        $this->assertTrue((bool) DB::table('source_files')->where('id', $fileId)->value('measurements_available'));
+        Storage::disk('s3')->assertExists($sourceFile->archive_uri);
+    }
+
+    public function test_it_restores_measurements_from_a_verified_bucket_object(): void
+    {
+        $this->samplingPointId('varna', 'BG0075A');
+        $fileId = $this->sourceFileId('e1a', 'SPO-BG0075A_06001_100.parquet');
+        $archiveUri = DB::table('source_files')->where('id', $fileId)->value('archive_uri');
+        $contents = file_get_contents(base_path('tests/Fixtures/eea_pm25_e1a.parquet'));
+
+        DB::table('source_files')->where('id', $fileId)->update([
+            'sha256' => hash('sha256', $contents),
+            'file_size_bytes' => strlen($contents),
+            'rows_seen' => 3,
+            'archive_status' => 'archived',
+            'remote_archive_uri' => $archiveUri,
+            'archive_verified_at' => now(),
+            'measurements_available' => false,
+            'measurements_purged_at' => now(),
+            'measurements_purged_count' => 3,
+        ]);
+        Storage::disk('s3')->put($archiveUri, $contents);
+
+        $rowsRestored = app(RestoreArchivedEeaMeasurementsService::class)->restore($fileId);
+
+        $this->assertSame(3, $rowsRestored);
+        $this->assertSame(3, (int) DB::table('measurements')->where('source_file_id', $fileId)->count());
+        $this->assertTrue((bool) DB::table('source_files')->where('id', $fileId)->value('measurements_available'));
+        $this->assertNotNull(DB::table('source_files')->where('id', $fileId)->value('measurements_restored_at'));
+        Storage::disk('s3')->assertExists($archiveUri);
     }
 
     public function test_it_records_checksum_failures_and_retries_the_source_file_on_a_later_run(): void

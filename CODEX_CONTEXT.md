@@ -39,8 +39,9 @@ Railway topology uses the web app, PostgreSQL, Redis, queue worker, and
 Laravel scheduler as separate services. The repository's
 `.railway/railway.ts` is the project-level infrastructure definition;
 production commits are deployed from the connected `main` branch. Railway
-Storage Bucket is selected for the initial S3-compatible raw-file archive;
-this does not finalize the PostgreSQL retention/deletion policy.
+Storage Bucket is selected for the initial S3-compatible raw-file archive.
+The approved PostgreSQL policy deletes dated measurement rows older than 36
+months only after the corresponding file has been archived and verified.
 
 ## 3. Assignment constraints and product requirements
 
@@ -59,16 +60,17 @@ The assignment expects:
 - README documentation of architecture, sources, assumptions, trade-offs, and future work;
 - a deployed application.
 
-The 36-month archive workflow has a copy-only first phase in the application:
-it selects complete processed EEA files whose measurements are wholly older
-than the cutoff, copies them to a configurable object-storage disk, verifies
-size and SHA-256, and records each run and file status. Execution and monthly
-scheduling are disabled by default until production storage is configured.
-If the Railway worker's local file is absent, it can re-download from the
-recorded EEA URL into a temporary file before verifying and archiving it.
-Existing local source files and PostgreSQL measurements are retained. The
-final provider, lifecycle policy, and PostgreSQL deletion/retention action
-remain open. The initial city-comparison methodology was approved on
+The 36-month archive workflow copies processed EEA files containing any
+measurement older than the cutoff to object storage, verifies size and
+SHA-256, then deletes only dated measurement rows older than the cutoff from
+PostgreSQL. Mixed-age files are archived whole; their newer and undated rows
+remain queryable. Source-file metadata marks whether rows remain available.
+Local Parquet files and verified bucket objects are retained. A restore
+command can repopulate rows from a verified bucket object in batches and only
+re-enable the source file after the original row count is restored. If the
+Railway worker's local file is absent during archival, it can re-download from
+the recorded EEA URL into a temporary file before verification and upload.
+The initial city-comparison methodology was approved on
 2026-12-05 and is documented in section 10.
 
 ## 4. EEA investigation — selected source
@@ -365,15 +367,14 @@ The following remain open:
 2. The initial archive destination is the Railway Storage Bucket
    `clean-air-finder-archive` in US West (California; region `sjc`),
    configured through `.railway/railway.ts` and S3-compatible credentials.
-   The Railway IaC now enables the copy-only archive workflow for the
-   scheduler and worker. Applying the IaC change is required before this is
-   active in production. The scheduler queues the job monthly; it copies and
-   verifies eligible files but does not delete source files or measurement
-   rows.
+   The Railway IaC enables the archive workflow for the scheduler and
+   worker. Applying the IaC change is required before this is active in
+   production. The scheduler queues the job monthly; it archives and verifies
+   eligible files before deleting only measurement rows older than the
+   cutoff. Local source files and bucket objects remain stored.
    Railway Buckets do not currently support
-   lifecycle configuration. The approved PostgreSQL deletion/retention action
-   remains open. The first implementation reuses the existing deterministic
-   source-file URI as its object key.
+   lifecycle configuration. The implementation reuses the existing
+   deterministic source-file URI as its object key.
 
 ## 11. Database schema implemented
 
@@ -436,10 +437,9 @@ Do not build a second microservice unless justified. Do not fetch third-party da
    processed revision per filename.
 2. Investigate whether separately labelled gap-filled E2a or CAMS modelled
    data can responsibly extend coverage to cities without direct measurements.
-3. Review the Railway archive dry-run result, then verify a production copy
-   and its checksum. Do not delete PostgreSQL
-   measurement rows or local source files until a retention policy is
-   explicitly approved.
+3. Review archive dry-run results and production run counts. Verify a
+   production archive copy and checksum before allowing its old measurement
+   rows to be removed. Keep bucket objects and local source files.
 4. Add comparison tests and inspect query performance as stored history
    grows.
 

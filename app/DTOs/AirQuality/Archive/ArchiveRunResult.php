@@ -13,6 +13,7 @@ final readonly class ArchiveRunResult
         public int $filesArchived,
         public int $filesFailed,
         public int $bytesArchived,
+        public int $measurementRowsDeleted,
         public array $errors,
     ) {}
 }

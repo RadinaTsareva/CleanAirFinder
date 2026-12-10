@@ -83,9 +83,10 @@ Treat this as the agreed direction, not permission to introduce
 additional infrastructure. Railway is the selected initial production
 hosting platform. Railway Storage Bucket is the selected initial archive
 destination and exposes an S3-compatible API. Bucket lifecycle policies
-are not currently supported, and the PostgreSQL deletion/retention policy
-remains undecided. Local S3-compatible storage (for example MinIO) is a
-proposal, not a confirmed requirement.
+are not currently supported. The approved PostgreSQL retention policy is
+documented in section 9: delete dated measurement rows older than 36 months
+only after verified bucket archival. Local S3-compatible storage (for example
+MinIO) is a proposal, not a confirmed requirement.
 
 Do not introduce React, a separate Python service, Kafka, Kubernetes,
 Snowflake, Elasticsearch or another database unless a concrete
@@ -576,9 +577,15 @@ implementation, not an optional follow-up.
 
 ## 9. Archiving and retention
 
-The current proposal is to archive raw data older than 36 months to S3
-in Parquet format while retaining compact aggregates in PostgreSQL for
-fast historical queries.
+Approved retention policy: archive original EEA Parquet files containing
+measurements older than 36 months to the configured S3-compatible bucket.
+After the archived object is verified by size and SHA-256, delete only
+measurement rows with a parsed date before the rolling 36-month cutoff.
+Keep newer and undated rows, source-file metadata, local Parquet files, and
+the verified bucket object. Track purge status and counts on the source file
+and archive run. Provide an explicit restore operation from the verified
+bucket object; keep a fully purged file unavailable to comparison queries
+until its rows are restored and the original row count is confirmed.
 
 This is a proposed design and must be implemented cautiously: 1.
 Identify eligible data according to the approved retention cutoff. 2.
@@ -661,8 +668,7 @@ methodology; - how multiple sampling points are aggregated into one city
 result (especially Sofia); - minimum daily completeness and minimum
 period coverage thresholds; - timezone conversion and daylight-saving
 handling; - treatment of missing days and invalid/unverified
-measurements; - exact PostgreSQL raw-data retention/deletion policy; -
-local object-storage choice; - whether a different provider is needed for
+measurements; - local object-storage choice; - whether a different provider is needed for
 lifecycle rules or cold storage; - Railway
 production plan, custom domain and branch protection; - whether and how
 supplementary sources are introduced.

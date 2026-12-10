@@ -37,6 +37,7 @@ final class ArchiveOldEeaSourceFilesService
         $filesArchived = 0;
         $filesFailed = 0;
         $bytesArchived = 0;
+        $measurementRowsDeleted = 0;
         $errors = [];
         $lastId = 0;
         $batchSize = max(1, (int) config('air_quality_archive.batch_size', 100));
@@ -80,7 +81,10 @@ final class ArchiveOldEeaSourceFilesService
                             }
                         }
 
-                        $this->archiveRepository->markSourceFileArchived($file->id, $file->localArchiveUri);
+                        $this->archiveRepository->markSourceFileArchived(
+                            $file->id,
+                            $file->remoteArchiveUri ?? $file->localArchiveUri,
+                        );
                         $filesArchived++;
                         $bytesArchived += $file->fileSizeBytes;
                     } catch (Throwable $exception) {
@@ -90,6 +94,27 @@ final class ArchiveOldEeaSourceFilesService
                             $errors[] = $file->filename.': '.$exception->getMessage();
                         }
                         Log::warning('EEA source file archive failed.', [
+                            'archive_run_id' => $runId,
+                            'source_file_id' => $file->id,
+                            'dataset' => $file->datasetCode,
+                            'filename' => $file->filename,
+                            'exception' => $exception->getMessage(),
+                        ]);
+
+                        continue;
+                    }
+
+                    try {
+                        $measurementRowsDeleted += $this->archiveRepository->purgeOldMeasurements(
+                            $file->id,
+                            $cutoffDate,
+                        );
+                    } catch (Throwable $exception) {
+                        $filesFailed++;
+                        if (count($errors) < 20) {
+                            $errors[] = $file->filename.' measurement purge: '.$exception->getMessage();
+                        }
+                        Log::warning('EEA old measurements could not be purged after archival.', [
                             'archive_run_id' => $runId,
                             'source_file_id' => $file->id,
                             'dataset' => $file->datasetCode,
@@ -111,6 +136,7 @@ final class ArchiveOldEeaSourceFilesService
                 $filesArchived,
                 $filesFailed,
                 $bytesArchived,
+                $measurementRowsDeleted,
                 $errors,
             );
         } catch (Throwable $exception) {
@@ -124,6 +150,7 @@ final class ArchiveOldEeaSourceFilesService
                 $filesArchived,
                 $filesFailed,
                 $bytesArchived,
+                $measurementRowsDeleted,
                 $errors,
             );
 
@@ -139,6 +166,7 @@ final class ArchiveOldEeaSourceFilesService
             'files_archived' => $filesArchived,
             'files_failed' => $filesFailed,
             'bytes_archived' => $bytesArchived,
+            'measurement_rows_deleted' => $measurementRowsDeleted,
         ]);
 
         return new ArchiveRunResult(
@@ -149,6 +177,7 @@ final class ArchiveOldEeaSourceFilesService
             $filesArchived,
             $filesFailed,
             $bytesArchived,
+            $measurementRowsDeleted,
             $errors,
         );
     }
