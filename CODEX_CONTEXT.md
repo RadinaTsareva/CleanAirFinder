@@ -407,10 +407,15 @@ The measurements table preserves source fields, quality flags, raw payload,
 sampling-point provenance, source-file id and row index. Source-file row
 indexes are unique within each file so a retried import is idempotent.
 The historical comparison calculates station/day and city/day values from
-locally stored E1a and qualifying E2a measurements at request time. The query keeps the
-range bounded and selects the latest successfully processed file revision
-for each E1a filename so prior revisions are not counted twice. Persisted
-aggregate tables can be added if measured query performance requires them.
+locally stored E1a and qualifying E2a measurements at request time. The
+repository resolves EEA dataset and PM2.5 identifiers once, then filters
+measurement rows directly by those identifiers, avoiding repeated joins to
+the source, dataset, and pollutant lookup tables on measurement rows. The
+query keeps the range bounded and selects the latest
+successfully processed file revision per filename so prior revisions are not
+counted twice. Partial PostgreSQL indexes support qualifying E2a hourly rows
+and latest processed-file selection. Persisted aggregate tables can be added
+if measured query plans still show a need.
 
 The uniqueness key on source file plus row index makes retries of one file idempotent. It is not a natural key for observations across different file revisions. The initial comparison selects the latest successfully processed source-file revision per E1a filename to avoid counting old and new copies together. Validate EEA file-update semantics as part of production data-quality work.
 
