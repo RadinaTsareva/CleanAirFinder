@@ -24,6 +24,7 @@ export default defineRailway(() => {
         APP_NAME: "Clean Air Finder",
         APP_ENV: "production",
         APP_DEBUG: "false",
+        APP_URL: "https://cleanairfinder-production.up.railway.app",
         DB_CONNECTION: "pgsql",
         DB_URL: database.env.DATABASE_URL,
         QUEUE_CONNECTION: "redis",
