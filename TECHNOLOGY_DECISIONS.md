@@ -498,8 +498,10 @@ for missing source coverage.
 
 The initial city-comparison methodology was approved on 2026-12-05 and is
 documented in section 10 and `CODEX_CONTEXT.md`. For the first version,
-the comparison uses verified E1a daily PM2.5 values, requires both
-quality flags to equal 1, and reports three independent scenarios:
+the comparison prefers verified E1a daily PM2.5 values and uses qualifying
+E2a daily means only to fill missing station-days. Both flows require the
+stored quality flags to equal 1, and E2a is labelled operational and not
+officially validated. It reports three independent scenarios:
 urban only; urban, suburban, and unclassified stations; and all stations.
 Station values have equal weight within each day, coverage uses the full
 inclusive calendar-day period, and 75% is the project threshold for a
@@ -516,8 +518,10 @@ The following decisions remain open:
 5.  Which historical aggregates remain in PostgreSQL and for how long.
 6.  How users are informed if archived raw data needs to be retrieved from
     object storage.
-7.  E2a hourly-to-daily aggregation, timezone conversion, and overlap
-    with E1a before using E2a in rankings.
+7.  Whether separately labelled gap-filled E2a or CAMS modelled data should
+    be explored for cities without direct measurements. E2a hourly-to-daily
+    aggregation is settled: use the stored UTC+1 source date, require 18
+    eligible hours, and prefer E1a for a matching station/date.
 
 ## 14. Short interview explanation
 

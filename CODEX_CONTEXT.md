@@ -102,7 +102,7 @@ For PM2.5:
 E1a is the primary historical source because it provides validated historical station measurements from 2013 onward and exposes station-level Parquet files suitable for repeatable local ingestion and historical queries.
 
 Other options:
-- **E2a:** ingested separately as the up-to-date hourly series. Its Bulgarian city coverage is narrower in the observed discovery run; timezone and hourly-to-daily aggregation remain open before using it in a ranking.
+- **E2a:** ingested separately as the operational hourly series. Its discovered Bulgarian city coverage is narrower; the approved comparison uses it only to fill qualifying E1a station-day gaps and labels its non-validated status.
 - **OpenAQ:** not selected as primary because sufficiently complete and consistent historical PM2.5 coverage for the target Bulgarian cities was not established during initial evaluation. It could be reconsidered as a supplementary source after a separate coverage, terms, attribution, and deduplication review.
 - **Google Maps Air Quality API:** not selected for the historical core because the historical window considered during evaluation was too short for the long-range historical requirement. Review current product documentation and storage terms before making any future claim or reuse decision.
 - **AirBase:** covers the earlier 2002–2012 period and is not needed for the initial 2013-onward scope. Could be considered later to extend the history.
@@ -128,6 +128,10 @@ The `/ParquetFile/urls` discovery for PM2.5, dataset 1, returned four files acro
 | Total | 4 files / 3 cities |
 
 No E2a PM2.5 files were returned for the other 14 cities in that discovery run.
+
+The E2a inventory therefore adds more recent time coverage for three cities
+already represented in E1a; it does not add a new city to the discovered
+coverage. E2a is an operational, not officially validated, data flow.
 
 ### E1a inventory
 
@@ -278,23 +282,29 @@ An attempt to access the EEA ArcGIS spatial service timed out. Do not invent coo
 
 The points may not represent the same urban environment. The 2025 mean difference (15.22 vs 10.39 µg/m³) reinforces the need to investigate station representativeness before city aggregation.
 
-## 9. Timezone caution
+## 9. Time handling and hourly-to-daily rule
 
-EEA portal documentation inspected during discovery stated that hourly/variable date-times are converted to UTC+1, while daily values are in the country-reported timezone. Bulgaria observes daylight-saving changes, so do not assume that a fixed UTC+1 timestamp is equivalent to Bulgarian local civil time year-round.
+The [EEA Up-To-Date viewer](https://discomap.eea.europa.eu/map/UTDViewer/UTDViewer/)
+states that E2a hourly data and daily averages calculated from hourly data
+use UTC+1. The viewer's daily average requires at least 75% coverage (18
+valid hourly values). The project adopts these rules
+for the comparison: retain source timestamps unchanged, group E2a rows by the
+source date as stored (UTC+1 convention), and calculate a station-day mean
+only when there are at least 18 distinct, quality-eligible hourly timestamps.
+No conversion to `Europe/Sofia` is applied to E2a. This source date convention
+is fixed UTC+1 and is not Bulgaria's civil timezone throughout the year.
 
-Before converting E2a hourly records to daily records or combining E1a and E2a:
-- verify the exact EEA timestamp convention;
-- test daylight-saving transition dates;
-- preserve source timestamps and timezone metadata;
-- document the conversion rule.
-
-Do not change the already reported daily E1a dates without evidence that a conversion is required.
+When a station and date have both an E1a daily value and a qualifying E2a
+daily mean, E1a takes precedence. E2a supplies a station-day only where no
+qualifying E1a value exists. E2a-derived values must be labelled as
+operational and not officially validated. Do not change E1a dates.
 
 ## 10. Confirmed calculation and source decisions
 
 The following decisions were confirmed for the first version:
 
-- Use verified EEA E1a PM2.5 daily measurements as the ranking source.
+- Use verified EEA E1a PM2.5 daily measurements as the preferred ranking
+  source, with qualifying E2a station-day averages filling E1a gaps.
 - Include a measurement in calculations only when both `Validity = 1` and
   `Verification = 1`. Preserve both flags on every stored raw record.
 - Require at least 75% coverage of the inclusive calendar-day period for a
@@ -320,8 +330,13 @@ The following decisions were confirmed for the first version:
   into a fourth winner.
 - Calculate coverage against every calendar day in the requested interval,
   including days with no qualifying measurements.
-- Use the E1a daily date as provided by the source; do not apply a timezone
-  conversion without evidence and a documented rule.
+- Use E1a daily dates as provided. For E2a, use the stored source date under
+  the EEA UTC+1 convention without converting it to Bulgaria's civil timezone.
+- Calculate an E2a station-day average only when at least 18 distinct,
+  quality-eligible hourly observations exist for that source date.
+- Prefer E1a over E2a for the same station/date. Use E2a only to fill a
+  missing qualifying E1a station-day, and disclose its operational,
+  unvalidated status in results.
 - Poll the EEA API for E1a once per day and E2a once per hour. This is the
   ingestion frequency; E1a rows remain daily and E2a rows remain hourly.
 - Persist all source rows with provenance and original quality flags.
@@ -329,22 +344,24 @@ The following decisions were confirmed for the first version:
   including Validity = 1 and Verification = 1; ineligible rows remain
   stored for audit and recomputation.
 - Store E2a timestamps as source wall-clock values without timezone
-  conversion. Do not combine E2a and E1a values in a ranking until the
-  timezone, hourly-to-daily aggregation, and overlap rules are settled.
+  conversion. The approved E2a comparison date is the stored source date in
+  the EEA UTC+1 convention; the hourly aggregation and E1a precedence rules
+  are documented above.
 - Keep Varna in the calculations where its E1a measurements qualify. Its
   station metadata remains unknown; do not invent a station type or
   coordinates. Show that limitation with the result.
 - Do not include Google Search results or claims from other websites as an
-  air-quality data source or ranking input. The first version uses verified
-  EEA measurements only.
+  air-quality data source or ranking input. The comparison uses measured EEA
+  records only: validated E1a where available and clearly labelled
+  operational, unvalidated E2a as a limited fallback.
 - Retain source records and provenance even when a record does not qualify
   for a calculation, so results can be audited and recomputed.
 
 The following remain open:
 
-1. How the separately ingested E2a hourly records are converted into
-   comparable daily values, timezone-handled, and reconciled with E1a before
-   they are used in a ranking.
+1. Whether supplementary gap-filled E2a or CAMS modelled data should be
+   investigated as separately labelled fallbacks for cities without
+   measurements. They must not be silently mixed with measured values.
 2. The initial archive destination is the Railway Storage Bucket
    `clean-air-finder-archive` in US West (California; region `sjc`),
    configured through `.railway/railway.ts` and S3-compatible credentials.
@@ -388,8 +405,8 @@ Keep raw measurement provenance:
 The measurements table preserves source fields, quality flags, raw payload,
 sampling-point provenance, source-file id and row index. Source-file row
 indexes are unique within each file so a retried import is idempotent.
-The first historical comparison calculates station/day and city/day values
-from locally stored E1a measurements at request time. The query keeps the
+The historical comparison calculates station/day and city/day values from
+locally stored E1a and qualifying E2a measurements at request time. The query keeps the
 range bounded and selects the latest successfully processed file revision
 for each E1a filename so prior revisions are not counted twice. Persisted
 aggregate tables can be added if measured query performance requires them.
@@ -415,10 +432,10 @@ Do not build a second microservice unless justified. Do not fetch third-party da
 ## 13. Current next steps
 
 1. Validate EEA source-file revision/update semantics against subsequent
-   E1a imports; the current query uses the latest successfully processed
-   revision per filename.
-2. Resolve E2a timezone, hourly-to-daily aggregation, and E1a/E2a overlap
-   rules before adding E2a to historical comparisons.
+   E1a and E2a imports; the current query uses the latest successfully
+   processed revision per filename.
+2. Investigate whether separately labelled gap-filled E2a or CAMS modelled
+   data can responsibly extend coverage to cities without direct measurements.
 3. Review the Railway archive dry-run result, then verify a production copy
    and its checksum. Do not delete PostgreSQL
    measurement rows or local source files until a retention policy is
@@ -443,7 +460,8 @@ When working on this project:
 - Use the approved 2026-12-05 station-selection, station/day weighting, and
   coverage rules in section 10. Ask before changing them.
 - Do not use Google Search results or third-party web claims as ranking data;
-  use verified EEA measurements for the first version.
+  use EEA measurements, with E1a as the validated source and clearly labelled
+  E2a operational values as the limited fallback in section 10.
 - Prefer Laravel/PHP for production ingestion and application logic; Python was used for exploratory data inspection.
 - Explain significant architectural choices and trade-offs so they can be defended in a technical interview.
 - Make changes incrementally, run tests, and report exactly which files were changed and which commands/tests were run.
@@ -459,7 +477,9 @@ Read `CODEX_CONTEXT.md`, the assignment brief, and `DATA_SOURCE_ANALYSIS.md` if 
 3. any conflicts between the current code and this project context;
 4. a proposed implementation plan in small milestones.
 
-Do not implement anything yet. Do not make assumptions about the unresolved ranking methodology, station weighting, coverage thresholds, or timezone conversions. Wait for approval before changing files.
+Follow the approved methodology in section 10. Ask before changing any
+remaining open decisions, including supplementary modelled sources or data
+retention behavior.
 
 ## 16. Current EEA ingestion architecture
 
@@ -468,8 +488,9 @@ Do not implement anything yet. Do not make assumptions about the unresolved rank
 - `SyncEeaDatasetJob` is dispatched daily for E1a and hourly for E2a. The Artisan command is a thin manual entry point.
 - `FlowParquetMeasurementReader` reads rows incrementally; `EeaMeasurementNormalizer` preserves source values and marks project quality eligibility; `MeasurementRepository` upserts batches using (source_file_id, source_row_index).
 - A local import on 2026-12-04 processed eight E1a files and four E2a files: 32,965 E1a rows and 31,814 E2a rows. All rows were retained; 1,489 E2a rows were marked quality-ineligible. This is an observed inventory, not proof that other cities have no source data.
-- The first date-range comparison is implemented for verified daily E1a
-  PM2.5 and presents three parallel city-ranking scenarios with a 75%
-  period-coverage threshold. E2a timestamps remain preserved without
-  timezone conversion, and E2a remains separate until overlap and
-  aggregation decisions are made.
+- The date-range comparison uses verified daily E1a PM2.5, with E2a daily
+  means (at least 18 eligible hours, grouped by the EEA UTC+1 source date)
+  filling only missing station-days. E1a wins any same-station/date overlap.
+  E2a use is disclosed because the operational dataset is not officially
+  validated. The comparison presents three parallel city-ranking scenarios
+  with a 75% period-coverage threshold.

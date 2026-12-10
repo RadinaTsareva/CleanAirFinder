@@ -12,5 +12,5 @@ interface MeasurementRepository
     public function upsertSourceFileRows(int $sourceFileId, array $records): void;
 
     /** @return list<StationDailyValue> */
-    public function getE1aStationDailyValues(DateTimeImmutable $from, DateTimeImmutable $to): array;
+    public function getStationDailyValues(DateTimeImmutable $from, DateTimeImmutable $to): array;
 }

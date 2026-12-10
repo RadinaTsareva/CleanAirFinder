@@ -12,6 +12,7 @@ final readonly class CityComparisonResult
         public int $expectedDays,
         public float $coveragePercent,
         public bool $eligible,
+        public bool $usesOperationalE2a,
     ) {}
 
     public function hasData(): bool

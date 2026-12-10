@@ -158,6 +158,27 @@ class CalculateHistoricalComparisonServiceTest extends TestCase
         }
     }
 
+    public function test_e1a_takes_precedence_for_the_same_station_and_day_while_e2a_fills_missing_days(): void
+    {
+        $comparison = $this->calculate(
+            [new CityReference(1, 'Русе')],
+            [
+                new StationDailyValue(1, 11, 'urban', '2025-01-01', 100.0, 'e2a'),
+                new StationDailyValue(1, 11, 'urban', '2025-01-01', 10.0, 'e1a'),
+                new StationDailyValue(1, 11, 'urban', '2025-01-02', 20.0, 'e2a'),
+            ],
+            new DateTimeImmutable('2025-01-01'),
+            new DateTimeImmutable('2025-01-02'),
+        );
+
+        foreach ($comparison->scenarios as $scenario) {
+            $city = $scenario->cities[0];
+
+            $this->assertSame(15.0, $city->average);
+            $this->assertTrue($city->usesOperationalE2a);
+        }
+    }
+
     /** @param list<CityReference> $cities @param list<StationDailyValue> $readings */
     private function calculate(
         array $cities,
@@ -169,7 +190,7 @@ class CalculateHistoricalComparisonServiceTest extends TestCase
         $cityRepository->shouldReceive('getBulgarianCities')->once()->andReturn($cities);
 
         $measurementRepository = Mockery::mock(MeasurementRepository::class);
-        $measurementRepository->shouldReceive('getE1aStationDailyValues')
+        $measurementRepository->shouldReceive('getStationDailyValues')
             ->once()
             ->with($from, $to)
             ->andReturn($readings);

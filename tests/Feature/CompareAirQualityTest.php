@@ -8,7 +8,7 @@ use Tests\Support\EeaDatabaseTestCase;
 
 class CompareAirQualityTest extends EeaDatabaseTestCase
 {
-    public function test_it_renders_all_seventeen_cities_and_the_three_independent_e1a_winners(): void
+    public function test_it_renders_all_cities_and_discloses_when_operational_e2a_contributes(): void
     {
         Http::preventStrayRequests();
 
@@ -19,6 +19,7 @@ class CompareAirQualityTest extends EeaDatabaseTestCase
         $ruseFile = $this->sourceFileId('e1a', 'ruse.parquet');
         $sofiaFile = $this->sourceFileId('e1a', 'sofia.parquet');
         $varnaFile = $this->sourceFileId('e1a', 'varna.parquet');
+        $varnaHourlyFile = $this->sourceFileId('e2a', 'varna-hourly.parquet');
 
         for ($day = 1; $day <= 4; $day++) {
             $date = sprintf('2025-01-%02d', $day);
@@ -37,6 +38,18 @@ class CompareAirQualityTest extends EeaDatabaseTestCase
             ]);
         }
 
+        for ($hour = 0; $hour < 18; $hour++) {
+            $start = sprintf('2025-01-04 %02d:00:00', $hour);
+            $this->addMeasurement($varnaHourlyFile, $varnaPoint, '2025-01-04', '5', 100 + $hour, [
+                'source_sampling_point' => 'BG/SPO-BG0075A_06001_100',
+                'source_start' => $start,
+                'source_end' => date('Y-m-d H:i:s', strtotime($start.' +1 hour')),
+                'start_at' => $start,
+                'end_at' => date('Y-m-d H:i:s', strtotime($start.' +1 hour')),
+                'aggregation_type' => 'hour',
+            ]);
+        }
+
         $response = $this->get('/compare?from=2025-01-01&to=2025-01-04');
         $content = $response->getContent();
 
@@ -48,7 +61,9 @@ class CompareAirQualityTest extends EeaDatabaseTestCase
             ->assertSee('Варна')
             ->assertSee('Няма данни')
             ->assertSee('Период: 01.01.2025 – 04.01.2025')
-            ->assertSee('4 календарни дни');
+            ->assertSee('4 календарни дни')
+            ->assertSee('Включва оперативни E2a данни')
+            ->assertSee('не счита за официално валидирани');
 
         $this->assertSame(17, substr_count($content, '<th scope="row">'));
         $this->assertSame('no-store, private', $response->headers->get('Cache-Control'));
@@ -58,8 +73,11 @@ class CompareAirQualityTest extends EeaDatabaseTestCase
         $this->assertSame('Варна', $comparison->scenarios[2]->winners[0]->cityName);
         $this->assertSame(20.0, $this->cityResult($comparison->scenarios[0]->cities, 'София')->average);
         $this->assertSame(10.5, $this->cityResult($comparison->scenarios[2]->cities, 'София')->average);
+        $this->assertFalse($this->cityResult($comparison->scenarios[0]->cities, 'Варна')->usesOperationalE2a);
+        $this->assertTrue($this->cityResult($comparison->scenarios[1]->cities, 'Варна')->usesOperationalE2a);
+        $this->assertTrue($this->cityResult($comparison->scenarios[2]->cities, 'Варна')->usesOperationalE2a);
         $this->assertCount(17, $comparison->cityRows);
-        $this->assertSame(15, DB::table('measurements')->count());
+        $this->assertSame(33, DB::table('measurements')->count());
     }
 
     public function test_it_rejects_a_reversed_date_range(): void

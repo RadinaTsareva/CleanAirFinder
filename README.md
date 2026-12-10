@@ -83,7 +83,7 @@ The EEA API client discovers Parquet file URLs, downloads new files, validates t
 
 Transient connection errors, HTTP 408, 429, and 5xx responses are retried up to three attempts. Other HTTP errors are handled as terminal responses.
 
-E1a is checked daily; E2a is checked hourly. E2a timestamps are stored as given by the source with no timezone conversion. E1a and E2a are not combined into one ranking until hourly-to-daily aggregation, timezone handling, and overlap rules are decided.
+E1a is checked daily; E2a is checked hourly. E2a timestamps are stored as given by the source with no timezone conversion. The comparison groups E2a by its stored UTC+1 source date, requires 18 valid hourly observations for a daily mean, and uses E2a only when the same station/date has no qualifying E1a value. E2a remains labelled as operational and not officially validated.
 
 Run a manual sync:
 
@@ -167,7 +167,8 @@ and S3 lifecycle settings remain open decisions.
 ## Historical city comparison
 
 Choose an inclusive date range on the home page to compare all 17 Bulgarian
-reference cities using locally stored EEA E1a daily PM2.5 data. The page shows
+reference cities using locally stored EEA E1a daily PM2.5 data, supplemented
+by qualifying E2a hourly data when E1a is missing. The page shows
 three separate winners: urban stations; urban, suburban, and unclassified
 stations; and all available stations including rural-nearcity. Each day,
 selected stations have equal weight in the city's daily mean; the period mean
@@ -176,7 +177,13 @@ least one qualifying station against every calendar day in the selected
 period. A city needs 75% coverage to qualify. Cities without enough data
 remain visible as unavailable, and each scenario has its own winner.
 
-Only rows with `Validity = 1` and `Verification = 1` participate. Varna's
-station category remains unknown; its measurements are included in the latter
-two scenarios and its metadata limitations are disclosed. E2a hourly records
-are not used in this comparison.
+Only rows with `Validity = 1` and `Verification = 1` participate. E2a hourly
+rows are grouped by their stored source date in the EEA UTC+1 convention; the
+daily average requires at least 18 distinct quality-eligible hours. E1a has
+priority for the same station and date, and E2a fills only missing E1a
+station-days. E2a is operational and not officially validated; the page
+labels results that use it. The inspected E2a inventory includes Varna,
+Sofia, and Ruse only, so it does not add cities to the discovered E1a
+coverage. Varna's station category remains unknown; its measurements are
+included in the latter two scenarios and its metadata limitations are
+disclosed.

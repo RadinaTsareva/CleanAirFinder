@@ -9,7 +9,7 @@ use Tests\Support\EeaDatabaseTestCase;
 
 class EloquentMeasurementRepositoryTest extends EeaDatabaseTestCase
 {
-    public function test_it_reads_only_the_latest_successfully_processed_verified_e1a_pm25_daily_data(): void
+    public function test_it_reads_latest_verified_e1a_values_and_e2a_days_with_at_least_eighteen_valid_hours(): void
     {
         $rusePoint = $this->samplingPointId('ruse', 'BG0045A');
         $varnaPoint = $this->samplingPointId('varna', 'BG0075A');
@@ -22,7 +22,13 @@ class EloquentMeasurementRepositoryTest extends EeaDatabaseTestCase
             'processing_failed',
         );
         $failedOnlyFile = $this->sourceFileId('e1a', 'SPO-BG0045A_failed.parquet', 'processing_failed');
+        $olderHourlyRevision = $this->sourceFileId('e2a', 'SPO-BG0045A_06001_100.parquet');
         $hourlyFile = $this->sourceFileId('e2a', 'SPO-BG0045A_06001_100.parquet');
+        $laterFailedHourlyRevision = $this->sourceFileId(
+            'e2a',
+            'SPO-BG0045A_06001_100.parquet',
+            'processing_failed',
+        );
 
         $this->addMeasurement($oldRevision, $rusePoint, '2025-01-01', '900', 0);
         $this->addMeasurement($latestProcessedRevision, $rusePoint, '2025-01-01', '10', 0);
@@ -30,8 +36,62 @@ class EloquentMeasurementRepositoryTest extends EeaDatabaseTestCase
         $this->addMeasurement($latestProcessedRevision, $rusePoint, '2025-01-03', '30', 2);
         $this->addMeasurement($laterFailedRevision, $rusePoint, '2025-01-02', '8000', 0);
         $this->addMeasurement($failedOnlyFile, $rusePoint, '2025-01-02', '7000', 0);
-        $this->addMeasurement($hourlyFile, $rusePoint, '2025-01-01', '1', 0, [
+        for ($hour = 0; $hour < 18; $hour++) {
+            $start = sprintf('2025-01-02 %02d:00:00', $hour);
+            $this->addMeasurement($hourlyFile, $rusePoint, '2025-01-02', (string) ($hour + 1), $hour, [
+                'source_start' => $start,
+                'source_end' => date('Y-m-d H:i:s', strtotime($start.' +1 hour')),
+                'start_at' => $start,
+                'end_at' => date('Y-m-d H:i:s', strtotime($start.' +1 hour')),
+                'aggregation_type' => 'hour',
+            ]);
+        }
+        for ($hour = 0; $hour < 17; $hour++) {
+            $start = sprintf('2025-01-03 %02d:00:00', $hour);
+            $this->addMeasurement($hourlyFile, $rusePoint, '2025-01-03', '99', 100 + $hour, [
+                'source_start' => $start,
+                'source_end' => date('Y-m-d H:i:s', strtotime($start.' +1 hour')),
+                'start_at' => $start,
+                'end_at' => date('Y-m-d H:i:s', strtotime($start.' +1 hour')),
+                'aggregation_type' => 'hour',
+            ]);
+        }
+        $this->addMeasurement($hourlyFile, $rusePoint, '2025-01-03', '99', 300, [
+            'source_start' => '2025-01-03 00:00:00',
+            'source_end' => '2025-01-03 01:00:00',
+            'start_at' => '2025-01-03 00:00:00',
+            'end_at' => '2025-01-03 01:00:00',
             'aggregation_type' => 'hour',
+        ]);
+        $this->addMeasurement($hourlyFile, $rusePoint, '2025-01-03', '99', 301, [
+            'source_start' => '2025-01-03 17:00:00',
+            'source_end' => '2025-01-03 19:00:00',
+            'start_at' => '2025-01-03 17:00:00',
+            'end_at' => '2025-01-03 19:00:00',
+            'aggregation_type' => 'hour',
+        ]);
+        $this->addMeasurement($olderHourlyRevision, $rusePoint, '2025-01-02', '999', 0, [
+            'source_start' => '2025-01-02 00:00:00',
+            'source_end' => '2025-01-02 01:00:00',
+            'start_at' => '2025-01-02 00:00:00',
+            'end_at' => '2025-01-02 01:00:00',
+            'aggregation_type' => 'hour',
+        ]);
+        $this->addMeasurement($laterFailedHourlyRevision, $rusePoint, '2025-01-02', '9999', 0, [
+            'source_start' => '2025-01-02 00:00:00',
+            'source_end' => '2025-01-02 01:00:00',
+            'start_at' => '2025-01-02 00:00:00',
+            'end_at' => '2025-01-02 01:00:00',
+            'aggregation_type' => 'hour',
+        ]);
+        $this->addMeasurement($hourlyFile, $rusePoint, '2025-01-02', '999', 200, [
+            'source_start' => '2025-01-02 00:00:00',
+            'source_end' => '2025-01-02 01:00:00',
+            'start_at' => '2025-01-02 00:00:00',
+            'end_at' => '2025-01-02 01:00:00',
+            'aggregation_type' => 'hour',
+            'validity' => -1,
+            'quality_eligible' => false,
         ]);
         $this->addMeasurement($latestProcessedRevision, $varnaPoint, '2025-01-02', '7', 3);
 
@@ -77,12 +137,12 @@ class EloquentMeasurementRepositoryTest extends EeaDatabaseTestCase
         ]);
         $this->addMeasurement($latestProcessedRevision, $citylessPoint, '2025-01-02', '508', 12);
 
-        $values = app(EloquentMeasurementRepository::class)->getE1aStationDailyValues(
+        $values = app(EloquentMeasurementRepository::class)->getStationDailyValues(
             new \DateTimeImmutable('2025-01-01'),
             new \DateTimeImmutable('2025-01-03'),
         );
 
-        $this->assertCount(3, $values);
+        $this->assertCount(4, $values);
 
         $byCityAndDate = [];
 
@@ -96,6 +156,10 @@ class EloquentMeasurementRepositoryTest extends EeaDatabaseTestCase
         $this->assertEqualsWithDelta(30.0, $byCityAndDate[$this->cityId('ruse')]['2025-01-03']->value, 0.000001);
         $this->assertNull($byCityAndDate[$this->cityId('varna')]['2025-01-02']->stationArea);
         $this->assertEqualsWithDelta(7.0, $byCityAndDate[$this->cityId('varna')]['2025-01-02']->value, 0.000001);
+        $this->assertEqualsWithDelta(9.5, $byCityAndDate[$this->cityId('ruse')]['2025-01-02']->value, 0.000001);
+        $this->assertSame('e2a', $byCityAndDate[$this->cityId('ruse')]['2025-01-02']->datasetCode);
+        $this->assertSame('e1a', $byCityAndDate[$this->cityId('ruse')]['2025-01-03']->datasetCode);
+        $this->assertEqualsWithDelta(30.0, $byCityAndDate[$this->cityId('ruse')]['2025-01-03']->value, 0.000001);
     }
 
     public function test_upserting_the_same_source_row_replaces_its_values_without_creating_a_duplicate(): void

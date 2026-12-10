@@ -10,5 +10,6 @@ final readonly class StationDailyValue
         public ?string $stationArea,
         public string $date,
         public float $value,
+        public string $datasetCode = 'e1a',
     ) {}
 }

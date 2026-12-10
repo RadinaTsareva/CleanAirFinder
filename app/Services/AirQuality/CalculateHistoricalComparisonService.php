@@ -9,6 +9,7 @@ use App\DTOs\AirQuality\Comparison\CityComparisonRow;
 use App\DTOs\AirQuality\Comparison\ComparisonPeriod;
 use App\DTOs\AirQuality\Comparison\ScenarioComparison;
 use App\DTOs\AirQuality\Comparison\StationSelectionScenario;
+use App\DTOs\AirQuality\StationDailyValue;
 use App\Repositories\Contracts\CityRepository;
 use App\Repositories\Contracts\MeasurementRepository;
 use DateTimeImmutable;
@@ -26,7 +27,9 @@ final class CalculateHistoricalComparisonService
     {
         $period = new ComparisonPeriod($from, $to);
         $cities = $this->cities->getBulgarianCities();
-        $dailyStationValues = $this->measurements->getE1aStationDailyValues($from, $to);
+        $dailyStationValues = $this->preferE1aForMatchingStationDay(
+            $this->measurements->getStationDailyValues($from, $to),
+        );
         $scenarios = [];
         $resultsByCity = [];
 
@@ -38,16 +41,24 @@ final class CalculateHistoricalComparisonService
                     continue;
                 }
 
-                $valuesByCityAndDay[$reading->cityId][$reading->date][$reading->observationUnitId] = $reading->value;
+                $valuesByCityAndDay[$reading->cityId][$reading->date][$reading->observationUnitId] = $reading;
             }
 
             $cityResults = [];
 
             foreach ($cities as $city) {
                 $dailyCityValues = [];
+                $usesOperationalE2a = false;
 
                 foreach ($valuesByCityAndDay[$city->id] ?? [] as $stationValues) {
-                    $dailyCityValues[] = array_sum($stationValues) / count($stationValues);
+                    $dailyCityValues[] = array_sum(array_map(
+                        static fn ($reading): float => $reading->value,
+                        $stationValues,
+                    )) / count($stationValues);
+
+                    foreach ($stationValues as $reading) {
+                        $usesOperationalE2a = $usesOperationalE2a || $reading->datasetCode === 'e2a';
+                    }
                 }
 
                 $observedDays = count($dailyCityValues);
@@ -67,6 +78,7 @@ final class CalculateHistoricalComparisonService
                     expectedDays: $period->expectedDays(),
                     coveragePercent: $coveragePercent,
                     eligible: $eligible,
+                    usesOperationalE2a: $usesOperationalE2a,
                 );
             }
 
@@ -105,5 +117,26 @@ final class CalculateHistoricalComparisonService
         );
 
         return new AirQualityComparison($period, $scenarios, $cityRows);
+    }
+
+    /** @param list<StationDailyValue> $readings
+     * @return list<StationDailyValue>
+     */
+    private function preferE1aForMatchingStationDay(array $readings): array
+    {
+        $selected = [];
+
+        foreach (['e1a', 'e2a'] as $datasetCode) {
+            foreach ($readings as $reading) {
+                if ($reading->datasetCode !== $datasetCode) {
+                    continue;
+                }
+
+                $key = $reading->observationUnitId.'|'.$reading->date;
+                $selected[$key] ??= $reading;
+            }
+        }
+
+        return array_values($selected);
     }
 }
