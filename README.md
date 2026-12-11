@@ -77,6 +77,18 @@ production credentials. Railway's automatic deployment and this workflow are
 triggered independently by the push; the workflow reports the test result but
 does not block a Railway deployment that has already started.
 
+## Error monitoring with Sentry
+
+The Laravel Sentry SDK reports unhandled exceptions, request traces, SQL query
+spans, and warning-or-higher application logs when `SENTRY_LARAVEL_DSN` is
+configured. SQL query text and timing are captured for performance diagnosis;
+SQL binding values, user information, cookies, request headers and request
+bodies are disabled by default. Local tracing defaults to 10% through
+`SENTRY_TRACES_SAMPLE_RATE`; adjust this in Railway to control production
+volume. Set the project DSN as a Railway variable on the `web`, `worker`, and
+`scheduler` services that should report events. Never commit the DSN. Leave
+`SENTRY_SEND_DEFAULT_PII=false` unless the data collection policy is reviewed.
+
 ## EEA source ingestion
 
 The EEA API client discovers Parquet file URLs, downloads new files, validates their Parquet signature, verifies archive checksums, and records provenance. The flow-php/parquet library processes rows in batches into `measurements` (PHP 8.3–8.5 with ext-bcmath and ext-zlib). All rows and source quality flags are stored; `quality_eligible` indicates rows that pass the project rules: `Validity = 1`, `Verification = 1`, PM2.5, expected unit and dataset aggregation, and a matching sampling point. Files and measurements retain their E1a/E2a dataset provenance.
